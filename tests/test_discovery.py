@@ -29,7 +29,7 @@ async def test_real_w11b_advertisement_is_discovered(hass: HomeAssistant) -> Non
 
 @pytest.mark.parametrize(
     "name",
-    # Every bleName in the app's ble-device-type.json (app 2.3.6).
+    # Every Bluetooth name prefix the Pet Netizen app (2.3.6) knows.
     [
         "Du-W10B",
         "Du-W11B",

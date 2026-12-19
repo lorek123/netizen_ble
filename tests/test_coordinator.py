@@ -122,7 +122,7 @@ async def test_free_the_connection_between_polls(
     await hass.async_block_till_done()
     coordinator = entry.runtime_data
     assert coordinator.update_interval == timedelta(seconds=600)
-    mock_device.disconnect.assert_awaited()  # after the first poll
+    mock_device.disconnect_if_idle.assert_awaited()  # after the first poll
 
 
 async def test_push_updates_and_unload(

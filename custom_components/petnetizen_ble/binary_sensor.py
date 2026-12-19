@@ -7,12 +7,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from petnetizen_feeder import FaultFlags, PowerSource
 
 from .coordinator import NetizenBLEConfigEntry
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, platform_setup
 
 PARALLEL_UPDATES = 0
 
@@ -24,6 +25,7 @@ BINARY_SENSORS: list[BinarySensorEntityDescription] = [
         key="low_battery",
         translation_key="low_battery",
         device_class=BinarySensorDeviceClass.BATTERY,
+        entity_category=EntityCategory.DIAGNOSTIC,
     ),
     BinarySensorEntityDescription(
         key="stuck_grain",
@@ -43,6 +45,7 @@ BINARY_SENSORS: list[BinarySensorEntityDescription] = [
 ]
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,

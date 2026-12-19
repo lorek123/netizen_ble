@@ -32,6 +32,7 @@ async def test_diagnostics_redact_the_code(
 
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["entry"]["data"]["verification_code"] == "**REDACTED**"
+    assert diag["entry"]["data"]["address"] == "**REDACTED**"
     assert diag["device"]["model_features"]["model"] == "Du-W11B"
     assert diag["device"]["reachable"] is True
     assert diag["state"]["child_lock"] is True

@@ -61,11 +61,14 @@ def _remove_orphaned_entities(hass: HomeAssistant, entry: NetizenBLEConfigEntry)
 
     Covers features this model lacks and entities removed in earlier versions.
     Call after platform setup, when every entity has registered its unique ID.
+    Only platforms that set up without error are touched: Home Assistant can
+    load the entry with a failed platform, which would then claim nothing.
     """
     claimed = entry.runtime_data.entity_unique_ids
+    set_up = entry.runtime_data.platforms_set_up
     ent_reg = er.async_get(hass)
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-        if (ent.domain, ent.unique_id) not in claimed:
+        if ent.domain in set_up and (ent.domain, ent.unique_id) not in claimed:
             _LOGGER.debug("Removing orphaned entity %s", ent.entity_id)
             ent_reg.async_remove(ent.entity_id)
 
@@ -134,15 +137,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetizenBLEConfigEntry) -
 
     coordinator = NetizenBLECoordinator(hass, entry, device)
     entry.runtime_data = coordinator
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        # Setup is retried; do not hold the feeder's only connection meanwhile.
+        await coordinator.async_unload()
+        raise
 
     async def _async_stop(_: Event) -> None:
         await device.disconnect()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop))
-
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _remove_orphaned_entities(hass, entry)
+    # A model refused earlier may have been supported since (or re-added).
+    ir.async_delete_issue(hass, DOMAIN, f"unsupported_model_{entry.entry_id}")
     return True
 
 

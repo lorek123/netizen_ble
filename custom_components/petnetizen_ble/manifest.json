@@ -29,8 +29,8 @@
     "petnetizen_feeder"
   ],
   "requirements": [
-    "petnetizen-feeder>=0.13.0",
+    "petnetizen-feeder==0.13.1",
     "bleak-retry-connector>=4.0.0"
   ],
-  "version": "3.3.3"
+  "version": "3.4.0"
 }

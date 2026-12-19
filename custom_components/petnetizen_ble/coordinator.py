@@ -55,6 +55,7 @@ class NetizenBLECoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.feed_portions = 1
         # (platform, unique ID) of the entities set up for this entry (for orphan cleanup).
         self.entity_unique_ids: set[tuple[str, str]] = set()
+        self.platforms_set_up: set[str] = set()  # see entity.platform_setup
 
     @property
     def device(self) -> NetizenBLEDevice:
@@ -95,7 +96,7 @@ class NetizenBLECoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_sync_clock_if_due()
         if not self.keep_connected:
             # Frees the Bluetooth slot (e.g. for the app); writes reconnect on demand.
-            await self._device.disconnect()
+            await self._device.disconnect_if_idle()
         return data
 
     async def _async_sync_clock_if_due(self) -> None:

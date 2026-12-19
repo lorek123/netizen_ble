@@ -1,6 +1,6 @@
 [project]
 name = "petnetizen-ble"
-version = "2.0.0"
+version = "3.4.0"
 description = "Home Assistant integration for Pet Netizen BLE feeders (HACS)"
 readme = "README.md"
 requires-python = ">=3.14.2"
@@ -12,7 +12,7 @@ dev = [
     "pytest-homeassistant-custom-component==0.13.375",
     # Integration requirement (manifest.json) and HA bluetooth component
     # requirements at 2026.10.4, which homeassistant itself does not install.
-    "petnetizen-feeder>=0.13.0",
+    "petnetizen-feeder==0.13.1",
     "bleak==3.0.2",
     "bleak-retry-connector==4.7.1",
     "bluetooth-adapters==2.4.0",

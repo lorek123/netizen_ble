@@ -365,7 +365,11 @@ async def test_sensor_values(
     assert last.state == "2026-11-09T19:15:00+00:00"  # feeder time is local, not UTC
     assert last.attributes["status"] == "Success"
     assert hass.states.get(eid(hass, "sensor", "last_feed_portions")).state == "1"
-    assert hass.states.get(eid(hass, "sensor", "portions_today")).state == "3"
+    today = hass.states.get(eid(hass, "sensor", "portions_today"))
+    assert today.state == "3"
+    assert today.attributes["state_class"] == "total"
+    assert today.attributes["last_reset"] == dt_util.start_of_local_day().isoformat()
+    assert today.attributes["unit_of_measurement"] == "portions"  # translated unit
 
     assert hass.states.get(eid(hass, "binary_sensor", "fault")).state == "on"
     assert hass.states.get(eid(hass, "binary_sensor", "out_of_food")).state == "on"

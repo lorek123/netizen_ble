@@ -7,10 +7,10 @@ from datetime import time
 from homeassistant.components.time import TimeEntity, TimeEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .coordinator import NetizenBLEConfigEntry, NetizenBLECoordinator
-from .entity import NetizenBLEEntity, is_hhmm
+from .coordinator import NetizenBLEConfigEntry
+from .entity import NetizenBLEEntity, is_hhmm, platform_setup
 
 PARALLEL_UPDATES = 1
 
@@ -28,10 +28,11 @@ TIME_ENTITIES: list[TimeEntityDescription] = [
 ]
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up Netizen BLE time entities."""
     coordinator = entry.runtime_data
@@ -43,13 +44,6 @@ async def async_setup_entry(
 
 class NetizenBLETime(NetizenBLEEntity, TimeEntity):
     """Netizen BLE time entity for DND start/end time."""
-
-    def __init__(
-        self,
-        coordinator: NetizenBLECoordinator,
-        description: TimeEntityDescription,
-    ) -> None:
-        super().__init__(coordinator, description)
 
     @property
     def native_value(self) -> time | None:

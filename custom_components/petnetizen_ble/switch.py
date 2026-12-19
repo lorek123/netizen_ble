@@ -7,10 +7,10 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry
-from .entity import NetizenBLEEntity, is_hhmm
+from .entity import NetizenBLEEntity, is_hhmm, platform_setup
 
 PARALLEL_UPDATES = 1
 
@@ -53,10 +53,11 @@ SWITCHES: list[SwitchEntityDescription] = [
 ]
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up Netizen BLE switches."""
     coordinator = entry.runtime_data

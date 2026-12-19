@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry
 from .device import WEEKDAY_ORDER
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, platform_setup
 from .sensor import next_feeding
 
 PARALLEL_UPDATES = 0
@@ -57,6 +57,7 @@ def feedings_between(
     return sorted(events, key=lambda event: event.start)
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, platform_setup
 
 PARALLEL_UPDATES = 1
 
@@ -32,7 +32,7 @@ def _toy_select(key: str, codes: dict[str, int], config: bool = True) -> ToySele
     )
 
 
-# Values from the Pet Netizen app (cn.logical.pet.enumeration.CatTeaser*).
+# Values as the Pet Netizen app offers them for the Du-TC02.
 TC02_SELECTS: list[ToySelectDescription] = [
     _toy_select("tc02_operation_mode", {"manual": 0, "auto": 1, "fun": 2}, config=False),
     _toy_select("tc02_rotation_mode", {"standard": 0, "mild": 1}),
@@ -66,6 +66,7 @@ TC02_SELECTS: list[ToySelectDescription] = [
 ]
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,

@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry
 from .device import FeedRecord
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, platform_setup
 from .sensor import feeder_time
 
 PARALLEL_UPDATES = 0
@@ -30,6 +30,7 @@ FEEDING_EVENT = EventEntityDescription(
 )
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,

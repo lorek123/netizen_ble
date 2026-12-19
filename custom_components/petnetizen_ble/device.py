@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
@@ -115,6 +116,9 @@ class NetizenBLEDevice:
         self._optimistic: dict[str, Any] = {}
         self._listeners: list[Callable[[dict[str, Any]], None]] = []
         self._lock = asyncio.Lock()
+        # Held across a schedule read-modify-write, so two edits cannot drop each other.
+        self.schedule_lock = asyncio.Lock()
+        self._busy = 0  # feeds and writes in flight; disconnect_if_idle() waits for none
         # Apply what the feeder pushes right away (e.g. the child lock re-locking
         # itself), instead of waiting for the next poll.
         self._device.add_state_listener(self._on_feeder_state)
@@ -204,6 +208,22 @@ class NetizenBLEDevice:
         if not self._session:
             return await self.connect()
         return await self._device.ensure_connected()
+
+    async def disconnect_if_idle(self) -> None:
+        """Close the session unless a feed or write is still using it."""
+        if self._busy:
+            _LOGGER.debug("Keeping the link to %s open for a running action", self._address)
+            return
+        await self.disconnect()
+
+    @contextlib.asynccontextmanager
+    async def _in_use(self) -> AsyncIterator[None]:
+        self._busy += 1
+        try:
+            await self._require_link()
+            yield
+        finally:
+            self._busy -= 1
 
     async def disconnect(self) -> None:
         """Close the session (the state stays, for the next poll to refresh)."""
@@ -332,8 +352,8 @@ class NetizenBLEDevice:
     # when the feeder refused it.
 
     async def _write(self, write: Callable[[], Awaitable[bool]], **optimistic: Any) -> bool:
-        await self._require_link()
-        ok = await write()
+        async with self._in_use():
+            ok = await write()
         if ok and optimistic:
             self._optimistic.update(optimistic)
             self._notify_listeners()
@@ -341,13 +361,25 @@ class NetizenBLEDevice:
 
     async def feed(self, portions: int) -> FeedResult:
         """Dispense now and report what the feeder did."""
-        await self._require_link()
-        return await self._device.feed(portions)
+        async with self._in_use():
+            return await self._device.feed(portions)
 
     async def sync_time(self) -> datetime:
         """Set the feeder clock to Home Assistant's local time."""
-        await self._require_link()
-        return await self._device.sync_time()
+        async with self._in_use():
+            return await self._device.sync_time()
+
+    async def read_feed_plan(self) -> list[dict[str, Any]] | None:
+        """Read the schedule from the feeder now; None if it did not answer.
+
+        Edits start from this, not from the last poll: the schedule may have
+        changed in the app since then.
+        """
+        async with self._in_use():
+            slots = await self._device.query_schedule()
+        if slots is not None:
+            self._apply({"feed_plan_slots": slots})
+        return slots
 
     async def set_child_lock(self, locked: bool) -> bool:
         return await self._write(lambda: self._device.set_child_lock(locked), child_lock=locked)
