@@ -1847,7 +1847,7 @@ dev = [
     { name = "bluetooth-data-tools", specifier = "==1.29.24" },
     { name = "dbus-fast", specifier = "==5.0.22" },
     { name = "habluetooth", specifier = "==7.1.2" },
-    { name = "petnetizen-feeder", specifier = ">=0.12.0" },
+    { name = "petnetizen-feeder", specifier = ">=0.13.0" },
     { name = "pytest-homeassistant-custom-component", specifier = "==0.13.375" },
     { name = "ruff", specifier = ">=0.8.0" },
     { name = "serialx", specifier = "==1.11.0" },
@@ -1855,14 +1855,14 @@ dev = [
 
 [[package]]
 name = "petnetizen-feeder"
-version = "0.12.0"
+version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bleak" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/df/e551b077be6455839ed30fe13176c56b3a7273e3e50ca2b5ded89d68ff0d/petnetizen_feeder-0.12.0.tar.gz", hash = "sha256:eff7cd8631242071332a16bfea13f9ff2d414b02661cde8c7cfc584ed78d1ec4", size = 63765, upload-time = "2026-12-19T16:03:11.515Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e3/15/b5b650e6e07c9f319118751d9ad144f1c893290a41506b5fea9d51fa51a4/petnetizen_feeder-0.13.0.tar.gz", hash = "sha256:e2dc093eb1a6c720ec3c3909e9cd9b2fd0ed5b303302a077ced343b1c32d4bf2", size = 74251, upload-time = "2026-12-19T17:01:59.822Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/06/93/877030b3dc0b0feb75611ad17682097bfd6252f44bead62883f673c2882c/petnetizen_feeder-0.12.0-py3-none-any.whl", hash = "sha256:836374ad040656b4d5a4ff284ccb6a2de97d8211e7ea6886159e2ba2ec7ab0f2", size = 29884, upload-time = "2026-12-19T16:03:09.983Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/c8/ee0fefadacbcfdfc2dcdd26d005dbbaf125691887319fe89583630235af6/petnetizen_feeder-0.13.0-py3-none-any.whl", hash = "sha256:b658425042ee1af28bdd84589d932cd48e0ebdd5f6f870e4d3c66f8eeda11aa1", size = 36585, upload-time = "2026-12-19T17:01:58.839Z" },
 ]
 
 [[package]]

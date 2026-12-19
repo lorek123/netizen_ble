@@ -6,7 +6,6 @@ from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from custom_components.petnetizen_ble.config_flow import _detect_device_type_from_name
 from custom_components.petnetizen_ble.const import DOMAIN
 from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.const import CONF_ADDRESS
@@ -14,7 +13,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .conftest import ADDRESS, NAME, service_info
+from .conftest import ADDRESS, service_info
+
+TITLE = "Du-W11B (A3D3)"
 
 OTHER = "AA:BB:CC:DD:EE:FF"
 TOOTHBRUSH = service_info(
@@ -64,7 +65,7 @@ async def test_bluetooth_discovery(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == NAME
+    assert result["title"] == TITLE
     assert result["data"] == {CONF_ADDRESS: ADDRESS, "device_type": "standard"}
     assert result["result"].unique_id == ADDRESS
 
@@ -122,7 +123,7 @@ async def test_user_picks_discovered_feeder(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == NAME
+    assert result["title"] == TITLE
     assert result["data"] == {CONF_ADDRESS: ADDRESS, "device_type": "standard"}
 
 
@@ -159,24 +160,33 @@ async def test_user_feeder_configured_meanwhile(
     assert result["reason"] == "already_configured"
 
 
-# --- Device type detection ----------------------------------------------------
+# --- Unsupported models -------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [
-        (None, "standard"),
-        ("  ", "standard"),
-        ("JK-Feeder", "jk"),
-        ("ALI-1", "ali"),
-        ("DU-CP01B_X", "cp01b"),
-        ("DU-F14B_X", "f14b"),
-        ("Du-TC02_X", "tc02"),
-        ("Du-W11B_X", "standard"),
-    ],
-)
-def test_detect_device_type(name: str | None, expected: str) -> None:
-    assert _detect_device_type_from_name(name) == expected
+@pytest.mark.parametrize("name", ["DU-F14B_AABBCCDDEEFF", "DU-CP01B_AABBCCDDEEFF"])
+async def test_unsupported_model_is_not_offered(
+    hass: HomeAssistant, mock_discovered: MagicMock, name: str
+) -> None:
+    unsupported = service_info(name=name, address=OTHER, uuids=[])
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_BLUETOOTH}, data=unsupported
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unsupported_model"
+
+    mock_discovered.return_value = [unsupported]
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["reason"] == "no_devices_found"
+
+
+async def test_name_only_service_uuid_is_not_a_feeder(hass: HomeAssistant) -> None:
+    """Cheap BLE gadgets share the 0000ae30 service; only the name identifies a feeder."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=service_info(name="Printer", address=OTHER),
+    )
+    assert result["reason"] == "not_supported"
 
 
 # --- Connection test before creating the entry --------------------------------
@@ -239,3 +249,61 @@ async def test_user_connection_error(
         result["flow_id"], {CONF_ADDRESS: ADDRESS}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+# --- Reauth, reconfigure, options ---------------------------------------------
+
+
+def _entry(hass: HomeAssistant, **data) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=TITLE,
+        unique_id=ADDRESS,
+        data={CONF_ADDRESS: ADDRESS, "device_type": "standard", **data},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_reauth_stores_a_working_code(hass: HomeAssistant, mock_connect: MagicMock) -> None:
+    entry = _entry(hass, verification_code="11111111")
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+
+    mock_connect.device.connect.return_value = False
+    mock_connect.device.verification_rejected = True
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"verification_code": "22222222"}
+    )
+    assert result["errors"] == {"base": "invalid_verification_code"}
+
+    mock_connect.device.connect.return_value = True
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"verification_code": "00000000"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert "verification_code" not in entry.data  # the default is not stored
+
+
+async def test_reconfigure_changes_the_code(hass: HomeAssistant, mock_connect: MagicMock) -> None:
+    entry = _entry(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"verification_code": "12345678"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["verification_code"] == "12345678"
+    assert mock_connect.call_args.kwargs["verification_code"] == "12345678"
+
+
+async def test_options(hass: HomeAssistant) -> None:
+    entry = _entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"keep_connected": False, "poll_interval": 300}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {"keep_connected": False, "poll_interval": 300}

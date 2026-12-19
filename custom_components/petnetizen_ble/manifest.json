@@ -9,32 +9,28 @@
     {
       "connectable": true,
       "local_name": "DU-*"
-    },
-    {
-      "connectable": true,
-      "service_uuid": "0000ae30-0000-1000-8000-00805f9b34fb"
-    },
-    {
-      "connectable": true,
-      "service_uuid": "0000fff0-0000-1000-8000-00805f9b34fb"
-    },
-    {
-      "connectable": true,
-      "service_uuid": "0000ffff-0000-1000-8000-00805f9b34fb"
-    },
-    {
-      "connectable": true,
-      "service_uuid": "0000ae00-0000-1000-8000-00805f9b34fb"
     }
   ],
-  "categories": ["pets"],
-  "codeowners": ["@lorek123"],
+  "categories": [
+    "pets"
+  ],
+  "codeowners": [
+    "@lorek123"
+  ],
   "config_flow": true,
-  "dependencies": ["bluetooth"],
+  "dependencies": [
+    "bluetooth"
+  ],
   "documentation": "https://github.com/lorek123/netizen_ble",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/lorek123/netizen_ble/issues",
-  "requirements": ["petnetizen-feeder>=0.12.0", "bleak-retry-connector>=4.0.0"],
-  "version": "3.2.3"
+  "loggers": [
+    "petnetizen_feeder"
+  ],
+  "requirements": [
+    "petnetizen-feeder>=0.13.0",
+    "bleak-retry-connector>=4.0.0"
+  ],
+  "version": "3.3.0"
 }

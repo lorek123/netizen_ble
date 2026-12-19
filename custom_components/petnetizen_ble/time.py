@@ -12,18 +12,18 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .coordinator import NetizenBLEConfigEntry, NetizenBLECoordinator
 from .entity import NetizenBLEEntity, is_hhmm
 
+PARALLEL_UPDATES = 1
+
 TIME_ENTITIES: list[TimeEntityDescription] = [
     TimeEntityDescription(
         key="dnd_start",
         translation_key="dnd_start",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:bell-sleep-outline",
     ),
     TimeEntityDescription(
         key="dnd_end",
         translation_key="dnd_end",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:bell-outline",
     ),
 ]
 

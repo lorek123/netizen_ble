@@ -7,26 +7,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from custom_components.petnetizen_ble.device import NetizenBLEDevice
+from petnetizen_feeder import (
+    DndSettings,
+    FaultFlags,
+    FeederNotConnectedError,
+    FeederState,
+    FeederUnsupportedError,
+    FeederWriteError,
+    FeedingStatus,
+    PowerSource,
+    ScheduleSlot,
+)
 
 from .conftest import ADDRESS, NAME
-
-LIB_QUERIES = {
-    "get_device_info": {"device_name": "Du-W11B", "device_version": "110"},
-    "query_schedule": [{"weekdays": ["mon"], "time": "08:00", "portions": 2, "enabled": True}],
-    "get_child_lock_status": True,
-    "get_prompt_sound_status": False,
-    "get_fault_status": 0,
-    "get_feeding_status": "idle",
-    "get_led_status": True,
-    "get_auto_lock_status": False,
-    "get_atmosphere_light_status": False,
-    "get_long_ring_status": False,
-    "get_power_mode": "DC Power",
-    "get_do_not_disturb": {"enabled": True, "start_time": "22:00", "end_time": "07:00"},
-    "get_battery_level": 80,
-    "get_cp01b_state": {"volume": 50},
-    "get_tc02_state": {"tc02_volume": 30},
-}
 
 
 @pytest.fixture
@@ -34,10 +27,10 @@ def lib() -> Generator[MagicMock]:
     """The library FeederDevice, stubbed."""
     lib = MagicMock()
     lib.is_connected = True
-    lib._protocol.device_type = "standard"
-    lib.get_last_feed_result.return_value = {"timestamp": "2026-11-09 22:25:42"}
-    for name, value in LIB_QUERIES.items():
-        setattr(lib, name, AsyncMock(return_value=value))
+    lib.device_type = "standard"
+    lib.last_error = None
+    lib.get_last_feed_result.return_value = {"timestamp": "2026-11-09 22:25:42", "portions": 1}
+    lib.refresh = AsyncMock(return_value=FeederState())
     for name in (
         "connect",
         "disconnect",
@@ -52,17 +45,21 @@ def lib() -> Generator[MagicMock]:
         "set_atmosphere_light",
         "set_long_ring",
         "set_do_not_disturb",
+        "set_tc02_volume",
+        "set_tc02_color_rgb",
     ):
         setattr(lib, name, AsyncMock(return_value=True))
     with patch("custom_components.petnetizen_ble.device.LibraryFeederDevice", return_value=lib):
         yield lib
 
 
-SLOT = {"weekdays": ["mon"], "time": "07:00", "portions": 1, "enabled": True}
-
-
 def make(ble_name: str | None = NAME, address: str = ADDRESS) -> NetizenBLEDevice:
     return NetizenBLEDevice(address, ble_name=ble_name)
+
+
+def pushed(lib: MagicMock):
+    (listener,) = lib.add_state_listener.call_args.args
+    return listener
 
 
 def test_basics(lib: MagicMock) -> None:
@@ -77,9 +74,22 @@ def test_basics(lib: MagicMock) -> None:
     assert device.verification_rejected is True
 
 
-def test_device_type_falls_back_to_standard(lib: MagicMock) -> None:
-    del lib._protocol
-    assert make().device_type == "standard"
+def test_model_and_kind(lib: MagicMock) -> None:
+    feeder = make()
+    assert feeder.model == "Du-W11B"
+    assert feeder.dispenses_food
+    assert feeder.supports("child_lock") and not feeder.supports("do_not_disturb")
+    assert not feeder.supports("long_ring")  # no known model has it
+    assert not feeder.supports("food_blocked")  # Du-F03B only
+
+    toy = make(ble_name="Du-TC02_AABBCCDDEEFF")
+    assert not toy.dispenses_food
+
+    unknown = make(ble_name="Mystery")
+    assert unknown.features is None
+    assert unknown.supports("long_ring") and unknown.dispenses_food
+    lib.device_type = "tc02"
+    assert not unknown.dispenses_food
 
 
 def test_subscribe_and_unsubscribe(lib: MagicMock) -> None:
@@ -87,335 +97,189 @@ def test_subscribe_and_unsubscribe(lib: MagicMock) -> None:
     seen: list[dict] = []
     unsubscribe = device.subscribe(seen.append)
     device.subscribe(MagicMock(side_effect=RuntimeError))  # a broken listener is isolated
-    device._optimistic["led"] = True
-    device._notify_listeners()
+    pushed(lib)({"led": True})
     assert seen == [{"led": True}]
     unsubscribe()
     unsubscribe()  # idempotent
-    device._notify_listeners()
+    pushed(lib)({"led": False})
     assert len(seen) == 1
 
 
-async def test_query_status_fills_state(lib: MagicMock) -> None:
+async def test_refresh_merges_what_was_read(lib: MagicMock) -> None:
+    lib.refresh.return_value = FeederState(
+        device_name="Du-W11B",
+        firmware="110",
+        schedule=[ScheduleSlot(("mon",), "08:00", 2, True)],
+        child_lock=True,
+        led=False,
+        fault=FaultFlags.from_code(0x04),
+        feeding_status=FeedingStatus.IDLE,
+        power_source=PowerSource.DC_AND_BATTERY,
+        do_not_disturb=DndSettings(True, "22:00", "07:00"),
+    )
     device = make()
-    await device.query_status()
-    snapshot = device.snapshot()
-    assert snapshot["device_name"] == "Du-W11B"
-    assert snapshot["device_version"] == "110"
+    data = await device.refresh()
+    lib.refresh.assert_awaited_once_with(device.features)
+    assert data == {
+        "device_name": "Du-W11B",
+        "device_version": "110",
+        "feed_plan_slots": [{"weekdays": ["mon"], "time": "08:00", "portions": 2, "enabled": True}],
+        "child_lock": True,
+        "led": False,
+        "fault_code": 4,
+        "feeding_status": "idle",
+        "power_source": "dc_and_battery",
+        "dnd_enabled": True,
+        "dnd_start": "22:00",
+        "dnd_end": "07:00",
+        "last_feed_result": {"timestamp": "2026-11-09 22:25:42", "portions": 1},
+    }
     assert device.name == "Du-W11B"
-    assert snapshot["feed_plan_slots"][0]["portions"] == 2
-    assert snapshot["child_lock"] is True
-    assert snapshot["led"] is True
-    assert snapshot["power_mode"] == "DC Power"
-    assert snapshot["last_feed_result"] == {"timestamp": "2026-11-09 22:25:42"}
-    # Du-W11B has no DND, auto lock, atmosphere light, long ring or battery %.
-    for key in ("dnd_enabled", "auto_lock", "atmosphere_light", "long_ring", "battery_level"):
-        assert key not in snapshot
-    lib.get_do_not_disturb.assert_not_awaited()
 
-    # Device info is fetched once.
-    await device.query_status()
-    lib.get_device_info.assert_awaited_once()
+    # A value the feeder did not answer this time keeps the last one read.
+    lib.refresh.return_value = FeederState(child_lock=False)
+    data = await device.refresh()
+    assert data["child_lock"] is False
+    assert data["feed_plan_slots"][0]["portions"] == 2
 
 
-async def test_query_status_unknown_model_queries_everything(lib: MagicMock) -> None:
-    lib.get_device_info.return_value = {"device_name": "Mystery", "device_version": "1"}
-    device = make(ble_name=None)
-    await device.query_status()
-    snapshot = device.snapshot()
-    assert snapshot["dnd_enabled"] is True
-    assert snapshot["dnd_start"] == "22:00"
-    assert snapshot["battery_level"] == 80
-    assert snapshot["auto_lock"] is False
+async def test_refresh_without_link_raises(lib: MagicMock) -> None:
+    lib.is_connected = False
+    lib.connect.return_value = False
+    lib.last_error = "not found"
+    with pytest.raises(FeederNotConnectedError, match="not found"):
+        await make().refresh()
+    lib.refresh.assert_not_called()
 
 
-@pytest.mark.parametrize("device_type", ["cp01b", "tc02"])
-async def test_query_status_toys(lib: MagicMock, device_type: str) -> None:
-    lib._protocol.device_type = device_type
-    device = make(ble_name=None)
-    await device.query_status()
-    expected = {"cp01b": "volume", "tc02": "tc02_volume"}[device_type]
-    assert expected in device.snapshot()
-
-
-async def test_query_status_survives_failures(lib: MagicMock) -> None:
-    """Every individual query may fail; the rest still run."""
-    for name in LIB_QUERIES:
-        getattr(lib, name).side_effect = RuntimeError("link lost")
-    lib.get_last_feed_result.return_value = None
-    lib._protocol.device_type = "cp01b"
-    device = make(ble_name=None)
-    await device.query_status()
-    assert device.snapshot() == {}
-
-    lib._protocol.device_type = "tc02"
-    await device.query_status()
-    assert device.snapshot() == {}
-
-
-async def test_query_status_keeps_weekdays_as_reported(lib: MagicMock) -> None:
-    lib.query_schedule.return_value = [
-        {"weekdays": [], "time": "06:00", "portions": 3, "enabled": False},
-        {"weekdays": ["sun", "mon"], "time": "08:00", "portions": 1, "enabled": True},
-    ]
+async def test_connect_and_reconnect(lib: MagicMock) -> None:
     device = make()
-    await device.query_status()
-    assert device.snapshot()["feed_plan_slots"] == [
-        {"weekdays": [], "time": "06:00", "portions": 3, "enabled": False},
-        {"weekdays": ["mon", "sun"], "time": "08:00", "portions": 1, "enabled": True},
-    ]
+    lib.is_connected = False
+    # Before a session exists (or after disconnect()), a full connect is needed.
+    assert await device.async_ensure_connected()
+    lib.connect.assert_awaited_once()
+    lib.ensure_connected.assert_not_called()
+    # After a drop, the library reconnects its session.
+    assert await device.async_ensure_connected()
+    lib.ensure_connected.assert_awaited_once()
+
+    await device.disconnect()
+    lib.connect.reset_mock()
+    await device.async_ensure_connected()
+    lib.connect.assert_awaited_once()
+
+
+async def test_connect_errors(lib: MagicMock) -> None:
+    lib.connect.side_effect = RuntimeError("BlueZ")
+    assert await make().connect() is False
+    lib.connect.side_effect = FeederUnsupportedError("F14B")
+    with pytest.raises(FeederUnsupportedError):
+        await make().connect()
+    lib.disconnect.side_effect = RuntimeError("gone")
+    await make().disconnect()  # never raises
+
+
+def test_pushed_frames(lib: MagicMock) -> None:
+    device = make()
+    device._optimistic["child_lock"] = False
+    pushed(lib)(
+        {
+            "child_lock": True,
+            "power_source": PowerSource.BATTERY,
+            "power_mode": "Battery",
+            "feeding_status": 1,
+            "feeding_status_text": "FEEDING",
+            "do_not_disturb": False,
+            "tc02_volume": 12,
+            "records": [object()],
+            "data_hex": "eb...",
+        }
+    )
+    assert device.snapshot() == {
+        "child_lock": True,  # the feeder's word beats the optimistic value
+        "power_source": "battery",
+        "feeding_status": "feeding",
+        "dnd_enabled": False,
+        "tc02_volume": 12,
+        "last_feed_result": {"timestamp": "2026-11-09 22:25:42", "portions": 1},
+    }
+    seen: list = []
+    device.subscribe(seen.append)
+    pushed(lib)({"data_hex": "eb..."})  # nothing for HA
+    assert seen == []
 
 
 @pytest.mark.parametrize(
-    "bad_item",
+    ("method", "args", "lib_setter", "state"),
     [
-        "garbage",
-        {},
-        {"weekdays": ["mon"], "portions": 1, "enabled": True},
-        {"weekdays": ["mon"], "time": "25:00", "portions": 1, "enabled": True},
-        {"weekdays": ["someday"], "time": "08:00", "portions": 1, "enabled": True},
-        {"weekdays": ["mon"], "time": "08:00", "enabled": True},
-        {"weekdays": ["mon"], "time": "08:00", "portions": 1},
+        ("set_child_lock", (True,), "set_child_lock", {"child_lock": True}),
+        ("set_prompt_sound", (False,), "set_sound", {"prompt_sound": False}),
+        ("set_led", (True,), "set_led", {"led": True}),
+        ("set_auto_lock", (True,), "set_auto_lock", {"auto_lock": True}),
+        ("set_atmosphere_light", (True,), "set_atmosphere_light", {"atmosphere_light": True}),
+        ("set_long_ring", (True,), "set_long_ring", {"long_ring": True}),
+        (
+            "set_do_not_disturb",
+            (True, "21:00", "06:00"),
+            "set_do_not_disturb",
+            {"dnd_enabled": True, "dnd_start": "21:00", "dnd_end": "06:00"},
+        ),
+        ("set_toy_value", ("tc02_volume", 20), "set_tc02_volume", {"tc02_volume": 20}),
+        (
+            "set_toy_color",
+            (1, 2, 3),
+            "set_tc02_color_rgb",
+            {"tc02_color_r": 1, "tc02_color_g": 2, "tc02_color_b": 3},
+        ),
     ],
 )
-async def test_query_status_drops_unreadable_schedule(lib: MagicMock, bad_item) -> None:
-    """A plan with any unreadable slot is not kept, so it can never be written back."""
-    device = make()
-    await device.query_status()
-    assert device.snapshot()["feed_plan_slots"]
-
-    lib.query_schedule.return_value = [*LIB_QUERIES["query_schedule"], bad_item]
-    await device.query_status()
-    assert "feed_plan_slots" not in device.snapshot()
-
-
-async def test_query_status_ignores_missing_values(lib: MagicMock) -> None:
-    for name in LIB_QUERIES:
-        getattr(lib, name).return_value = None
-    lib.get_device_info.return_value = {}
-    lib.query_schedule.return_value = None
-    device = make(ble_name=None)
-    await device.query_status()
-    assert device.snapshot() == {"last_feed_result": lib.get_last_feed_result()}
-
-
-async def test_unanswered_schedule_query_keeps_last_plan(lib: MagicMock) -> None:
-    """No answer is not an empty plan: keep what the feeder last reported."""
-    device = make()
-    await device.query_status()
-    plan = device.snapshot()["feed_plan_slots"]
-    assert plan
-
-    lib.query_schedule.return_value = None
-    await device.query_status()
-    assert device.snapshot()["feed_plan_slots"] == plan
-
-    lib.query_schedule.return_value = []  # the feeder really has no feedings
-    await device.query_status()
-    assert device.snapshot()["feed_plan_slots"] == []
-
-
-@pytest.mark.parametrize(
-    ("method", "lib_method", "key"),
-    [
-        ("set_child_lock", "set_child_lock", "child_lock"),
-        ("set_prompt_sound", "set_sound", "prompt_sound"),
-        ("set_led", "set_led", "led"),
-        ("set_auto_lock", "set_auto_lock", "auto_lock"),
-        ("set_atmosphere_light", "set_atmosphere_light", "atmosphere_light"),
-        ("set_long_ring", "set_long_ring", "long_ring"),
-    ],
-)
-async def test_bool_setters_are_optimistic(
-    lib: MagicMock, method: str, lib_method: str, key: str
+async def test_writes(
+    lib: MagicMock, method: str, args: tuple, lib_setter: str, state: dict
 ) -> None:
     device = make()
-    assert await getattr(device, method)(True)
-    getattr(lib, lib_method).assert_awaited_once_with(True)
-    assert device.snapshot()[key] is True
-    assert device.get_state(key) is True
+    assert await getattr(device, method)(*args) is True
+    getattr(lib, lib_setter).assert_awaited_once()
+    assert device.snapshot() == state  # shown right away
 
-    getattr(lib, lib_method).side_effect = RuntimeError("write failed")
-    assert await getattr(device, method)(False) is False
-    assert device.snapshot()[key] is True  # unchanged on failure
-
-
-async def test_query_clears_optimistic_value(lib: MagicMock) -> None:
+    # Refused: nothing is assumed.
     device = make()
-    await device.set_child_lock(False)
-    await device.query_status()
-    assert device.snapshot()["child_lock"] is True  # the feeder's answer wins
+    getattr(lib, lib_setter).return_value = False
+    assert await getattr(device, method)(*args) is False
+    assert device.snapshot() == {}
+
+    # Not sent: the library's error reaches the caller.
+    getattr(lib, lib_setter).side_effect = FeederWriteError("GATT")
+    with pytest.raises(FeederWriteError):
+        await getattr(device, method)(*args)
 
 
-async def test_set_do_not_disturb(lib: MagicMock) -> None:
-    device = make()
-    assert await device.set_do_not_disturb(True, "21:00", "06:30")
-    lib.set_do_not_disturb.assert_awaited_once_with(True, "21:00", "06:30")
-    assert device.snapshot()["dnd_start"] == "21:00"
-
-    lib.set_do_not_disturb.side_effect = RuntimeError
-    assert await device.set_do_not_disturb(False) is False
+async def test_write_needs_a_link(lib: MagicMock) -> None:
+    lib.is_connected = False
+    lib.connect.return_value = False
+    with pytest.raises(FeederNotConnectedError):
+        await make().set_led(True)
+    lib.set_led.assert_not_called()
 
 
 async def test_set_feed_plan(lib: MagicMock) -> None:
     device = make()
-    assert await device.set_feed_plan(
-        [
-            {"weekdays": "all", "time": "07:00", "portions": 99, "enabled": True},
-            {"weekdays": [], "time": "19:00", "portions": 0, "enabled": False},
-        ]
-    )
+    slots = [{"weekdays": ["fri", "mon"], "time": "07:00", "portions": 2, "enabled": True}]
+    assert await device.set_feed_plan(slots)
     (schedules,) = lib.set_schedule.await_args.args
-    assert [(s.time, s.portions, s.enabled, len(s.weekdays)) for s in schedules] == [
-        ("07:00", 15, True, 7),
-        ("19:00", 1, False, 0),  # no weekdays stays no weekdays, not every day
+    assert schedules[0].weekdays == ["mon", "fri"]
+    assert device.snapshot()["feed_plan_slots"] == [
+        {"weekdays": ["mon", "fri"], "time": "07:00", "portions": 2, "enabled": True}
     ]
-    lib.set_schedule.side_effect = RuntimeError
-    assert await device.set_feed_plan([SLOT]) is False
+
+    lib.set_schedule.reset_mock()
+    with pytest.raises(ValueError):
+        await device.set_feed_plan([{**slots[0], "portions": 16}])
+    lib.set_schedule.assert_not_called()
 
 
-async def test_set_feed_plan_rejects_incomplete_slot(lib: MagicMock) -> None:
+async def test_feed_and_clock(lib: MagicMock) -> None:
     device = make()
-    with pytest.raises(KeyError):
-        await device.set_feed_plan([{"time": "07:00"}])
-    lib.set_schedule.assert_not_awaited()
-
-
-async def test_feed_sync_connect_disconnect(lib: MagicMock) -> None:
-    device = make()
-    assert await device.trigger_feed(portions=40)
-    lib.feed.assert_awaited_once_with(portions=15)
-    lib.feed.side_effect = RuntimeError
-    assert await device.trigger_feed() is False
-
-    assert await device.sync_time()
-    lib.sync_time.side_effect = RuntimeError
-    assert await device.sync_time() is False
-
-    assert await device.connect()
-    lib.connect.side_effect = RuntimeError
-    assert await device.connect() is False
-
-    device._state["led"] = True
-    lib.disconnect.side_effect = RuntimeError  # errors on shutdown are ignored
-    await device.disconnect()
-    assert device.snapshot() == {}
-
-
-@pytest.mark.parametrize(
-    ("method", "lib_method", "args"),
-    [
-        ("set_cp01b_operation_mode", "set_cp01b_operation_mode", (2,)),
-        ("set_cp01b_rotation_mode", "set_cp01b_rotation_mode", (1,)),
-        ("set_cp01b_volume", "set_cp01b_volume", (50,)),
-        ("set_cp01b_playback_frequency", "set_cp01b_playback_frequency", (3,)),
-        ("set_cp01b_sound_effect", "set_cp01b_sound_effect", (4,)),
-        ("set_cp01b_auto_mode_countdown", "set_cp01b_auto_mode_countdown", (10,)),
-        ("set_cp01b_prompt_sound", "set_cp01b_prompt_sound", (True,)),
-        ("set_cp01b_fun_mode", "set_cp01b_fun_mode", (1,)),
-        ("set_tc02_operation_mode", "set_tc02_operation_mode", (1,)),
-        ("set_tc02_rotation_mode", "set_tc02_rotation_mode", (2,)),
-        ("set_tc02_color_rgb", "set_tc02_color_rgb", (1, 2, 3)),
-        ("set_tc02_mood_light_mode", "set_tc02_mood_light_mode", (1,)),
-        ("set_tc02_led_color", "set_tc02_led_color", (5,)),
-        ("set_tc02_sound_effect", "set_tc02_sound_effect", (2,)),
-        ("set_tc02_playback_frequency", "set_tc02_playback_frequency", (3,)),
-        ("set_tc02_volume", "set_tc02_volume", (40,)),
-        ("set_tc02_auto_mode_countdown", "set_tc02_auto_mode_countdown", (15,)),
-    ],
-)
-async def test_toy_setters(lib: MagicMock, method: str, lib_method: str, args: tuple) -> None:
-    setattr(lib, lib_method, AsyncMock(return_value=True))
-    device = make()
-    assert await getattr(device, method)(*args)
-    getattr(lib, lib_method).assert_awaited_once_with(*args)
-
-    getattr(lib, lib_method).side_effect = RuntimeError
-    assert await getattr(device, method)(*args) is False
-
-
-async def test_get_state_prefers_optimistic_value(lib: MagicMock) -> None:
-    device = make()
-    await device.query_status()
-    assert device.get_state("led") is True  # confirmed by the feeder
-    assert device.get_state("missing", "fallback") == "fallback"
-    await device.set_led(False)
-    assert device.get_state("led") is False  # just set, not yet confirmed
-
-
-def pushed(lib: MagicMock):
-    """The callback NetizenBLEDevice registered with the library."""
-    (listener,) = lib.add_state_listener.call_args.args
-    return listener
-
-
-async def test_pushed_child_lock_overrides_optimistic_unlock(lib: MagicMock) -> None:
-    """Du-W11B: unlocking only lasts a few seconds, then the feeder re-locks itself."""
-    device = make()
-    seen: list[dict] = []
-    device.subscribe(seen.append)
-
-    await device.set_child_lock(False)
-    assert device.snapshot()["child_lock"] is False
-
-    pushed(lib)({"child_lock": 1, "child_lock_text": "LOCKED"})
-    assert device.snapshot()["child_lock"] is True
-    assert "child_lock" not in device._optimistic
-    assert seen[-1]["child_lock"] is True  # coordinator is told right away
-
-
-def test_pushed_status_dnd_and_feed_records(lib: MagicMock) -> None:
-    device = make()
-    push = pushed(lib)
-    push({"feeding_status": 2, "feeding_status_text": "Done"})
-    push({"do_not_disturb": True, "dnd_start": "21:00", "dnd_end": "06:00"})
-    push({"fault_code": 4, "power_mode": "Battery", "led": True})
-    lib.get_last_feed_result.return_value = {"timestamp": "2026-11-10 00:00:39"}
-    push({"feed_records": [{"timestamp": "2026-11-10 00:00:39"}]})
-    assert device.snapshot() == {
-        "feeding_status": "done",
-        "dnd_enabled": True,
-        "dnd_start": "21:00",
-        "dnd_end": "06:00",
-        "fault_code": 4,
-        "power_mode": "Battery",
-        "led": True,
-        "last_feed_result": {"timestamp": "2026-11-10 00:00:39"},
-    }
-
-
-def test_pushed_dnd_without_times_keeps_reported_times(lib: MagicMock) -> None:
-    device = make()
-    push = pushed(lib)
-    push({"do_not_disturb": False})
-    assert device.snapshot() == {"dnd_enabled": False}  # no invented times
-    push({"do_not_disturb": True, "dnd_start": "21:00", "dnd_end": "06:00"})
-    push({"do_not_disturb": False})
-    assert device.snapshot() == {"dnd_enabled": False, "dnd_start": "21:00", "dnd_end": "06:00"}
-
-
-def test_pushed_fields_without_ha_state_are_ignored(lib: MagicMock) -> None:
-    device = make()
-    seen: list[dict] = []
-    device.subscribe(seen.append)
-    pushed(lib)({"verification_response": 1, "verification_success": True})
-    lib.get_last_feed_result.return_value = None
-    pushed(lib)({"feed_records": []})
-    assert device.snapshot() == {}
-    assert seen == []
-
-
-async def test_written_schedule_is_shown_right_away(lib: MagicMock) -> None:
-    device = make()
-    seen: list[dict] = []
-    device.subscribe(seen.append)
-    assert await device.set_feed_plan(
-        [{"weekdays": ["fri", "mon"], "time": "07:00", "portions": 2, "enabled": True}]
-    )
-    expected = [{"weekdays": ["mon", "fri"], "time": "07:00", "portions": 2, "enabled": True}]
-    assert device.snapshot()["feed_plan_slots"] == expected
-    assert seen[-1]["feed_plan_slots"] == expected
-
-    lib.set_schedule.return_value = False
-    assert not await device.set_feed_plan([{**SLOT, "time": "09:00"}])
-    assert device.snapshot()["feed_plan_slots"] == expected  # unchanged
+    await device.feed(3)
+    lib.feed.assert_awaited_once_with(3)
+    await device.sync_time()
+    lib.sync_time.assert_awaited_once()

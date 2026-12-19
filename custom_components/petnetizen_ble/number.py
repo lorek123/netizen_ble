@@ -1,280 +1,127 @@
-"""Netizen BLE number entities (portions + CP01B/TC02 device DPs)."""
+"""Pet Netizen BLE numbers (portions for Feed now, TC02 settings)."""
 
 from __future__ import annotations
 
-from typing import Any
-
-from homeassistant.components.number import NumberEntity, NumberEntityDescription, NumberMode
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.components.number import (
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+    RestoreNumber,
+)
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from petnetizen_feeder import MAX_PORTIONS
 
 from .coordinator import NetizenBLEConfigEntry, NetizenBLECoordinator
 from .entity import NetizenBLEEntity
 
+PARALLEL_UPDATES = 1
+
 PORTIONS_DESC = NumberEntityDescription(
     key="portions",
     translation_key="portions",
-    icon="mdi:numeric",
     native_min_value=1,
-    native_max_value=15,
+    native_max_value=MAX_PORTIONS,
     native_step=1,
-    entity_category=EntityCategory.CONFIG,
+    mode=NumberMode.BOX,
 )
 
-CP01B_NUMBERS: list[NumberEntityDescription] = [
-    NumberEntityDescription(
-        key="operation_mode",
-        translation_key="operation_mode",
-        icon="mdi:sine-wave",
-        native_min_value=0,
-        native_max_value=5,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="rotation_mode",
-        translation_key="rotation_mode",
-        icon="mdi:rotate-3d-variant",
-        native_min_value=0,
-        native_max_value=5,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="volume",
-        translation_key="volume",
-        icon="mdi:volume-high",
-        native_min_value=0,
-        native_max_value=100,
-        native_step=1,
-        native_unit_of_measurement=PERCENTAGE,
-    ),
-    NumberEntityDescription(
-        key="playback_frequency",
-        translation_key="playback_frequency",
-        icon="mdi:metronome",
-        native_min_value=0,
-        native_max_value=10,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="sound_effect",
-        translation_key="sound_effect",
-        icon="mdi:music-note",
-        native_min_value=0,
-        native_max_value=10,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="auto_mode_countdown",
-        translation_key="auto_mode_countdown",
-        icon="mdi:timer",
-        native_min_value=0,
-        native_max_value=60,
-        native_step=1,
-    ),
-    NumberEntityDescription(
-        key="fun_mode",
-        translation_key="fun_mode",
-        icon="mdi:star",
-        native_min_value=0,
-        native_max_value=10,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-]
-
-
+# Ranges as in the Pet Netizen app (TC02 volumeConfig "0,30").
 TC02_NUMBERS: list[NumberEntityDescription] = [
-    NumberEntityDescription(
-        key="tc02_operation_mode",
-        translation_key="tc02_operation_mode",
-        icon="mdi:sine-wave",
-        native_min_value=0,
-        native_max_value=5,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_rotation_mode",
-        translation_key="tc02_rotation_mode",
-        icon="mdi:rotate-3d-variant",
-        native_min_value=0,
-        native_max_value=5,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_mood_light_mode",
-        translation_key="tc02_mood_light_mode",
-        icon="mdi:lightbulb-on",
-        native_min_value=0,
-        native_max_value=10,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_led_color",
-        translation_key="tc02_led_color",
-        icon="mdi:palette",
-        native_min_value=0,
-        native_max_value=255,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_sound_effect",
-        translation_key="tc02_sound_effect",
-        icon="mdi:music-note",
-        native_min_value=0,
-        native_max_value=10,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_playback_frequency",
-        translation_key="tc02_playback_frequency",
-        icon="mdi:metronome",
-        native_min_value=0,
-        native_max_value=10,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
     NumberEntityDescription(
         key="tc02_volume",
         translation_key="tc02_volume",
-        icon="mdi:volume-high",
         native_min_value=0,
-        native_max_value=100,
+        native_max_value=30,
         native_step=1,
-        native_unit_of_measurement=PERCENTAGE,
+        entity_category=EntityCategory.CONFIG,
     ),
     NumberEntityDescription(
         key="tc02_auto_countdown_total",
         translation_key="tc02_auto_mode_countdown",
-        icon="mdi:timer",
         native_min_value=0,
         native_max_value=60,
         native_step=1,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        entity_category=EntityCategory.CONFIG,
     ),
-    NumberEntityDescription(
-        key="tc02_color_r",
-        translation_key="tc02_color_r",
-        icon="mdi:circle",
-        native_min_value=0,
-        native_max_value=255,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_color_g",
-        translation_key="tc02_color_g",
-        icon="mdi:circle",
-        native_min_value=0,
-        native_max_value=255,
-        native_step=1,
-        mode=NumberMode.BOX,
-    ),
-    NumberEntityDescription(
-        key="tc02_color_b",
-        translation_key="tc02_color_b",
-        icon="mdi:circle",
-        native_min_value=0,
-        native_max_value=255,
-        native_step=1,
-        mode=NumberMode.BOX,
+    *(
+        NumberEntityDescription(
+            key=f"tc02_color_{channel}",
+            translation_key=f"tc02_color_{channel}",
+            native_min_value=0,
+            native_max_value=255,
+            native_step=1,
+            mode=NumberMode.BOX,
+            entity_category=EntityCategory.CONFIG,
+            entity_registry_enabled_default=False,
+        )
+        for channel in ("r", "g", "b")
     ),
 ]
+
+_COLOR_KEYS = ("tc02_color_r", "tc02_color_g", "tc02_color_b")
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up Netizen BLE number entities."""
+    """Set up numbers."""
     coordinator = entry.runtime_data
     device = coordinator.device
-    entities: list[NumberEntity] = (
-        [] if device.device_type == "tc02" else [NetizenBLENumber(coordinator, PORTIONS_DESC)]
-    )
-
-    if device.device_type == "cp01b":
-        entities += [NetizenBLEDeviceNumber(coordinator, desc) for desc in CP01B_NUMBERS]
-
+    entities: list[NumberEntity] = []
+    if device.dispenses_food:
+        entities.append(NetizenBLEPortions(coordinator, PORTIONS_DESC))
     if device.device_type == "tc02":
-        entities += [NetizenBLEDeviceNumber(coordinator, desc) for desc in TC02_NUMBERS]
-
+        entities += [NetizenBLEToyNumber(coordinator, desc) for desc in TC02_NUMBERS]
     async_add_entities(entities)
 
 
-class NetizenBLENumber(NetizenBLEEntity, NumberEntity):
-    """Portions to use for manual feed (1–15)."""
+class NetizenBLEPortions(NetizenBLEEntity, RestoreNumber):
+    """Portions the Feed now button dispenses; kept across restarts."""
 
     def __init__(
-        self,
-        coordinator: NetizenBLECoordinator,
-        description: NumberEntityDescription,
+        self, coordinator: NetizenBLECoordinator, description: NumberEntityDescription
     ) -> None:
         super().__init__(coordinator, description)
-        self._portions = 1
+        self._attr_native_value = float(coordinator.feed_portions)
 
     @property
-    def native_value(self) -> float | None:
-        return float(self._portions)
+    def available(self) -> bool:
+        return True  # a local setting, not read from the feeder
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_number_data()) and last.native_value is not None:
+            await self.async_set_native_value(last.native_value)
 
     async def async_set_native_value(self, value: float) -> None:
-        self._portions = int(min(15, max(1, round(value))))
-        self.coordinator._feed_portions = self._portions  # noqa: SLF001
+        portions = int(min(MAX_PORTIONS, max(1, round(value))))
+        self.coordinator.feed_portions = portions
+        self._attr_native_value = float(portions)
         self.async_write_ha_state()
 
 
-class NetizenBLEDeviceNumber(NetizenBLEEntity, NumberEntity):
-    """CP01B data-point number: reads from coordinator data, writes via device setter."""
-
-    def __init__(
-        self,
-        coordinator: NetizenBLECoordinator,
-        description: NumberEntityDescription,
-    ) -> None:
-        super().__init__(coordinator, description)
+class NetizenBLEToyNumber(NetizenBLEEntity, NumberEntity):
+    """A TC02 value the toy reports and accepts."""
 
     @property
     def native_value(self) -> float | None:
-        data = self.coordinator.data or {}
-        v = data.get(self.entity_description.key)
-        return float(v) if v is not None else None
+        value = (self.coordinator.data or {}).get(self.entity_description.key)
+        return float(value) if value is not None else None
 
     async def async_set_native_value(self, value: float) -> None:
         key = self.entity_description.key
-        int_val = int(round(value))
-        setter_map: dict[str, Any] = {
-            "operation_mode": self._device.set_cp01b_operation_mode,
-            "rotation_mode": self._device.set_cp01b_rotation_mode,
-            "volume": self._device.set_cp01b_volume,
-            "playback_frequency": self._device.set_cp01b_playback_frequency,
-            "sound_effect": self._device.set_cp01b_sound_effect,
-            "auto_mode_countdown": self._device.set_cp01b_auto_mode_countdown,
-            "fun_mode": self._device.set_cp01b_fun_mode,
-            "tc02_operation_mode": self._device.set_tc02_operation_mode,
-            "tc02_rotation_mode": self._device.set_tc02_rotation_mode,
-            "tc02_mood_light_mode": self._device.set_tc02_mood_light_mode,
-            "tc02_led_color": self._device.set_tc02_led_color,
-            "tc02_sound_effect": self._device.set_tc02_sound_effect,
-            "tc02_playback_frequency": self._device.set_tc02_playback_frequency,
-            "tc02_volume": self._device.set_tc02_volume,
-            "tc02_auto_countdown_total": self._device.set_tc02_auto_mode_countdown,
-        }
-        if key in ("tc02_color_r", "tc02_color_g", "tc02_color_b"):
+        int_value = int(round(value))
+        if key in _COLOR_KEYS:
             # The colour is written as one RGB frame: keep the other channels as reported.
-            r, g, b = (
-                int_val if channel == key else int(self._reported(channel))
-                for channel in ("tc02_color_r", "tc02_color_g", "tc02_color_b")
+            red, green, blue = (
+                int_value if channel == key else int(self._reported(channel))
+                for channel in _COLOR_KEYS
             )
-            write = self._device.set_tc02_color_rgb(r, g, b)
+            await self._async_write(self._device.set_toy_color(red, green, blue))
         else:
-            write = setter_map[key](int_val)
-        await self._async_write(write)
+            await self._async_write(self._device.set_toy_value(key, int_value))

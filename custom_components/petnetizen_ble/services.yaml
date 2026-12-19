@@ -1,3 +1,18 @@
+feed:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: petnetizen_ble
+    portions:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 15
+          mode: box
+
 set_feeding:
   fields:
     device_id:
@@ -10,21 +25,18 @@ set_feeding:
       selector:
         time:
     weekdays:
-      default: [mon, tue, wed, thu, fri, sat, sun]
       selector:
         select:
           multiple: true
           translation_key: weekday
           options: [mon, tue, wed, thu, fri, sat, sun]
     portions:
-      default: 1
       selector:
         number:
           min: 1
           max: 15
           mode: box
     enabled:
-      default: true
       selector:
         boolean:
 
@@ -64,3 +76,11 @@ set_feed_plan:
       required: true
       selector:
         object:
+
+get_feeding_schedule:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: petnetizen_ble

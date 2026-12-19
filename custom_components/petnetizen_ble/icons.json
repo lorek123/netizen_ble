@@ -1,0 +1,72 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "stuck_grain": { "default": "mdi:food-off" },
+      "food_blocked": { "default": "mdi:pipe-disconnected" },
+      "out_of_food": { "default": "mdi:bowl-outline", "state": { "off": "mdi:bowl" } }
+    },
+    "button": {
+      "feed_now": { "default": "mdi:food" },
+      "sync_time": { "default": "mdi:clock-check-outline" }
+    },
+    "calendar": {
+      "feeding_schedule": { "default": "mdi:calendar-clock" }
+    },
+    "event": {
+      "feeding": { "default": "mdi:food-drumstick" }
+    },
+    "number": {
+      "portions": { "default": "mdi:numeric" },
+      "tc02_volume": { "default": "mdi:volume-high" },
+      "tc02_auto_mode_countdown": { "default": "mdi:timer-outline" },
+      "tc02_color_r": { "default": "mdi:palette" },
+      "tc02_color_g": { "default": "mdi:palette" },
+      "tc02_color_b": { "default": "mdi:palette" }
+    },
+    "select": {
+      "tc02_operation_mode": { "default": "mdi:cat" },
+      "tc02_rotation_mode": { "default": "mdi:rotate-3d-variant" },
+      "tc02_mood_light_mode": { "default": "mdi:lightbulb-on" },
+      "tc02_led_color": { "default": "mdi:palette" },
+      "tc02_sound_effect": { "default": "mdi:music-note" },
+      "tc02_playback_frequency": { "default": "mdi:metronome" }
+    },
+    "sensor": {
+      "power_source": {
+        "default": "mdi:power-plug",
+        "state": { "battery": "mdi:battery", "mains_and_battery": "mdi:power-plug-battery" }
+      },
+      "feeding_status": {
+        "default": "mdi:food-variant",
+        "state": { "feeding": "mdi:food", "failed": "mdi:food-off" }
+      },
+      "next_feeding": { "default": "mdi:food-drumstick-outline" },
+      "last_feed_time": { "default": "mdi:history" },
+      "last_feed_portions": { "default": "mdi:food" },
+      "portions_today": { "default": "mdi:counter" },
+      "feed_plan": { "default": "mdi:calendar-clock" },
+      "tc02_auto_countdown_remaining": { "default": "mdi:timer-sand" }
+    },
+    "switch": {
+      "child_lock": { "default": "mdi:lock", "state": { "off": "mdi:lock-open-variant" } },
+      "prompt_sound": { "default": "mdi:volume-high", "state": { "off": "mdi:volume-off" } },
+      "led": { "default": "mdi:led-on", "state": { "off": "mdi:led-off" } },
+      "atmosphere_light": { "default": "mdi:lightbulb", "state": { "off": "mdi:lightbulb-off" } },
+      "auto_lock": { "default": "mdi:lock-clock" },
+      "do_not_disturb": { "default": "mdi:bell-sleep", "state": { "off": "mdi:bell" } },
+      "long_ring": { "default": "mdi:bell-ring" }
+    },
+    "time": {
+      "dnd_start": { "default": "mdi:bell-sleep-outline" },
+      "dnd_end": { "default": "mdi:bell-outline" }
+    }
+  },
+  "services": {
+    "feed": { "service": "mdi:food" },
+    "set_feeding": { "service": "mdi:calendar-plus" },
+    "remove_feeding": { "service": "mdi:calendar-remove" },
+    "set_feeding_schedule": { "service": "mdi:calendar-edit" },
+    "get_feeding_schedule": { "service": "mdi:calendar-search" },
+    "set_feed_plan": { "service": "mdi:calendar-edit" }
+  }
+}
