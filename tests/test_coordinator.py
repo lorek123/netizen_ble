@@ -1,13 +1,20 @@
-"""Coordinator: polling, reconnects and reachability."""
+"""Coordinator: polling, availability, clock sync and connection options."""
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import MagicMock
 
 import pytest
+from custom_components.petnetizen_ble.const import DOMAIN
 from custom_components.petnetizen_ble.coordinator import NetizenBLECoordinator
+from homeassistant.config_entries import SOURCE_REAUTH
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from petnetizen_feeder import FeederNotConnectedError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from .conftest import ADDRESS
 
 
 @pytest.fixture
@@ -23,64 +30,99 @@ async def coordinator(
     return config_entry.runtime_data
 
 
-async def test_poll_when_connected(
+async def test_poll_reads_the_feeder(
     coordinator: NetizenBLECoordinator, mock_device: MagicMock
 ) -> None:
-    mock_device.query_status.reset_mock()
+    mock_device.refresh.reset_mock()
     await coordinator.async_refresh()
-    mock_device.async_ensure_connected.assert_not_called()
-    mock_device.query_status.assert_awaited_once()
+    mock_device.refresh.assert_awaited_once()
     assert coordinator.data == mock_device.snapshot.return_value
+    assert coordinator.update_interval == timedelta(seconds=60)
+    mock_device.disconnect.assert_not_called()  # stays connected by default
 
 
-async def test_reconnect_and_reachability(
+async def test_outage_keeps_values_then_goes_unavailable_once(
+    hass: HomeAssistant,
     coordinator: NetizenBLECoordinator,
     mock_device: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    entity_id = "switch.du_w11b_e6c00709a3d3_child_lock"
     mock_device.is_connected = False
-    mock_device.query_status.reset_mock()
+    mock_device.refresh.side_effect = FeederNotConnectedError("out of range")
 
-    for _ in range(10):
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    assert coordinator.reachable  # short outages are ridden out
+    assert hass.states.get(entity_id).state == "on"
+
+    for _ in range(3):
         await coordinator.async_refresh()
-    assert mock_device.async_ensure_connected.await_count == 10
-    mock_device.query_status.assert_not_called()
-    assert not coordinator.reachable  # after 10 failed polls
-    assert caplog.text.count("unreachable for") == 2  # every 5th failure
+    assert not coordinator.reachable
+    assert hass.states.get(entity_id).state == "unavailable"
+    assert caplog.text.count("is unavailable: out of range") == 1  # logged once
 
-    async def reconnect() -> bool:
-        mock_device.is_connected = True
-        return True
-
-    mock_device.async_ensure_connected.side_effect = reconnect
+    mock_device.refresh.side_effect = lambda: mock_device.snapshot.return_value
     await coordinator.async_refresh()
     assert coordinator.reachable
-    assert "reconnected after 10 failed poll(s)" in caplog.text
-    mock_device.query_status.assert_awaited_once()
+    assert caplog.text.count("is available again") == 1
 
 
-async def test_reconnect_after_clean_drop(
-    coordinator: NetizenBLECoordinator, mock_device: MagicMock
+async def test_rejected_code_during_poll_starts_reauth(
+    hass: HomeAssistant, coordinator: NetizenBLECoordinator, mock_device: MagicMock
 ) -> None:
-    """A drop that reconnects on the first try leaves the failure count at zero."""
-    mock_device.is_connected = False
-
-    async def reconnect() -> bool:
-        mock_device.is_connected = True
-        return True
-
-    mock_device.async_ensure_connected.side_effect = reconnect
+    mock_device.refresh.side_effect = FeederNotConnectedError("rejected")
+    mock_device.verification_rejected = True
     await coordinator.async_refresh()
-    assert coordinator.reachable
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]
 
 
-async def test_query_failure_keeps_last_state(
+async def test_clock_is_set_daily_and_when_dst_changes(
     coordinator: NetizenBLECoordinator, mock_device: MagicMock
 ) -> None:
-    mock_device.query_status.side_effect = RuntimeError("link lost")
+    mock_device.sync_time.reset_mock()
+    mock_device.last_time_sync = dt_util.now()  # e.g. the feeder asked on connect
+    await coordinator.async_refresh()
+    mock_device.sync_time.assert_not_called()
+
+    mock_device.last_time_sync = dt_util.now() - timedelta(hours=25)
+    await coordinator.async_refresh()
+    mock_device.sync_time.assert_awaited_once()
+
+    # The UTC offset changed since the last sync (a DST switch): set it again.
+    mock_device.sync_time.reset_mock()
+    mock_device.last_time_sync = dt_util.now()
+    coordinator._synced_offset = timedelta(hours=-12)
+    await coordinator.async_refresh()
+    mock_device.sync_time.assert_awaited_once()
+
+
+async def test_clock_sync_failure_is_not_a_poll_failure(
+    coordinator: NetizenBLECoordinator, mock_device: MagicMock
+) -> None:
+    mock_device.sync_time.side_effect = FeederNotConnectedError("gone")
     await coordinator.async_refresh()
     assert coordinator.last_update_success
-    assert coordinator.data == mock_device.snapshot.return_value
+    assert coordinator.reachable
+
+
+async def test_free_the_connection_between_polls(
+    hass: HomeAssistant, mock_ble_device: MagicMock, mock_device: MagicMock
+) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Feeder",
+        unique_id=ADDRESS,
+        data={"address": ADDRESS, "device_type": "standard"},
+        options={"keep_connected": False, "poll_interval": 600},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.update_interval == timedelta(seconds=600)
+    mock_device.disconnect.assert_awaited()  # after the first poll
 
 
 async def test_push_updates_and_unload(

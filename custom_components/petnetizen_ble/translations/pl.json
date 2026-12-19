@@ -1,0 +1,473 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Dodaj urządzenie Pet Netizen",
+        "description": "Wybierz karmnik wykryty przez Bluetooth Home Assistanta.",
+        "data": {
+          "address": "Urządzenie",
+          "verification_code": "Kod weryfikacyjny"
+        },
+        "data_description": {
+          "address": "Karmniki pojawiają się tu, gdy adapter Bluetooth lub proxy odbierze ich rozgłoszenia.",
+          "verification_code": "Zostaw 00000000, chyba że ustawiono własny kod w aplikacji Pet Netizen."
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Dodaj urządzenie Pet Netizen",
+        "description": "Dodać {name}?",
+        "data": {
+          "verification_code": "Kod weryfikacyjny"
+        },
+        "data_description": {
+          "verification_code": "Zostaw 00000000, chyba że ustawiono własny kod w aplikacji Pet Netizen."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Kod weryfikacyjny odrzucony",
+        "description": "{name} odrzucił kod weryfikacyjny. Wpisz kod ustawiony w aplikacji Pet Netizen.",
+        "data": {
+          "verification_code": "Kod weryfikacyjny"
+        },
+        "data_description": {
+          "verification_code": "Zostaw 00000000, chyba że ustawiono własny kod w aplikacji Pet Netizen."
+        }
+      },
+      "reconfigure": {
+        "title": "Zmień kod weryfikacyjny",
+        "description": "Nowy kod zostanie sprawdzony na {name} przed zapisaniem.",
+        "data": {
+          "verification_code": "Kod weryfikacyjny"
+        },
+        "data_description": {
+          "verification_code": "Zostaw 00000000, chyba że ustawiono własny kod w aplikacji Pet Netizen."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nie udało się połączyć",
+      "invalid_verification_code": "Karmnik odrzucił kod weryfikacyjny. Użyj kodu ustawionego w aplikacji Pet Netizen albo 00000000, jeśli nie był zmieniany."
+    },
+    "abort": {
+      "already_configured": "Urządzenie jest już skonfigurowane",
+      "no_devices_found": "Nie znaleziono urządzeń w sieci",
+      "not_supported": "To urządzenie nie jest karmnikiem Pet Netizen.",
+      "unsupported_model": "{name} używa protokołu, którego ta integracja jeszcze nie obsługuje (DU-F14B i DU-CP01B).",
+      "reauth_successful": "Ponowne uwierzytelnienie powiodło się",
+      "reconfigure_successful": "Ponowna konfiguracja powiodła się"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Połączenie",
+        "data": {
+          "keep_connected": "Utrzymuj połączenie",
+          "poll_interval": "Odstęp odpytywania"
+        },
+        "data_description": {
+          "keep_connected": "Połączenie Bluetooth pozostaje otwarte, więc zmiany na karmniku (i karmienia) widać od razu. Wyłącz, aby zwalniać połączenie między odpytywaniami, np. żeby używać aplikacji Pet Netizen; akcje łączą się wtedy na żądanie.",
+          "poll_interval": "Jak często odczytywać ustawienia i harmonogram karmnika."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "fault": {
+        "name": "Usterka"
+      },
+      "low_battery": {
+        "name": "Słaba bateria"
+      },
+      "stuck_grain": {
+        "name": "Zablokowana karma"
+      },
+      "food_blocked": {
+        "name": "Zatkany wylot karmy"
+      },
+      "out_of_food": {
+        "name": "Brak karmy"
+      }
+    },
+    "button": {
+      "feed_now": {
+        "name": "Nakarm teraz"
+      },
+      "sync_time": {
+        "name": "Ustaw zegar"
+      }
+    },
+    "calendar": {
+      "feeding_schedule": {
+        "name": "Harmonogram karmienia"
+      }
+    },
+    "event": {
+      "feeding": {
+        "name": "Karmienie",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "fed": "Nakarmiono",
+              "feeding_failed": "Karmienie nieudane"
+            }
+          },
+          "trigger": {
+            "name": "Wyzwalacz",
+            "state": {
+              "scheduled": "Z harmonogramu",
+              "manual": "Ręczne"
+            }
+          },
+          "portions": {
+            "name": "Porcje"
+          },
+          "requested": {
+            "name": "Żądane porcje"
+          },
+          "feed_time": {
+            "name": "Czas karmienia"
+          },
+          "out_of_food": {
+            "name": "Brak karmy"
+          },
+          "food_stuck": {
+            "name": "Zablokowana karma"
+          },
+          "outlet_blocked": {
+            "name": "Zatkany wylot"
+          }
+        }
+      }
+    },
+    "number": {
+      "portions": {
+        "name": "Porcje"
+      },
+      "tc02_volume": {
+        "name": "Głośność"
+      },
+      "tc02_auto_mode_countdown": {
+        "name": "Czas trybu automatycznego"
+      },
+      "tc02_color_r": {
+        "name": "Własny kolor – czerwony"
+      },
+      "tc02_color_g": {
+        "name": "Własny kolor – zielony"
+      },
+      "tc02_color_b": {
+        "name": "Własny kolor – niebieski"
+      }
+    },
+    "select": {
+      "tc02_operation_mode": {
+        "name": "Tryb",
+        "state": {
+          "manual": "Ręczny",
+          "auto": "Automatyczny",
+          "fun": "Zabawa"
+        }
+      },
+      "tc02_rotation_mode": {
+        "name": "Obrót",
+        "state": {
+          "standard": "Standardowy",
+          "mild": "Łagodny"
+        }
+      },
+      "tc02_mood_light_mode": {
+        "name": "Światło nastrojowe",
+        "state": {
+          "single_color": "Jeden kolor",
+          "color_cycle": "Zmiana kolorów"
+        }
+      },
+      "tc02_led_color": {
+        "name": "Kolor światła",
+        "state": {
+          "white": "Biały",
+          "red": "Czerwony",
+          "green": "Zielony",
+          "blue": "Niebieski",
+          "yellow": "Żółty",
+          "purple": "Fioletowy",
+          "cyan": "Turkusowy",
+          "custom": "Własny"
+        }
+      },
+      "tc02_sound_effect": {
+        "name": "Dźwięk",
+        "state": {
+          "all": "Wszystkie po kolei",
+          "mouse": "Mysz",
+          "cat_1": "Kot 1",
+          "cat_2": "Kot 2",
+          "plastic_bag": "Foliowa torebka",
+          "kitten": "Kociak",
+          "bird": "Ptak"
+        }
+      },
+      "tc02_playback_frequency": {
+        "name": "Częstotliwość dźwięku",
+        "state": {
+          "fast": "Szybko",
+          "moderate": "Umiarkowanie",
+          "slow": "Wolno"
+        }
+      }
+    },
+    "sensor": {
+      "power_source": {
+        "name": "Źródło zasilania",
+        "state": {
+          "mains": "Sieć",
+          "battery": "Bateria",
+          "mains_and_battery": "Sieć z bateriami zapasowymi"
+        }
+      },
+      "feeding_status": {
+        "name": "Stan karmienia",
+        "state": {
+          "idle": "Bezczynny",
+          "feeding": "Karmienie",
+          "done": "Zakończone",
+          "failed": "Nieudane"
+        }
+      },
+      "next_feeding": {
+        "name": "Następne karmienie"
+      },
+      "last_feed_time": {
+        "name": "Ostatnie karmienie"
+      },
+      "last_feed_portions": {
+        "name": "Porcje ostatniego karmienia"
+      },
+      "portions_today": {
+        "name": "Porcje dzisiaj"
+      },
+      "feed_plan": {
+        "name": "Zaplanowane karmienia"
+      },
+      "tc02_auto_countdown_remaining": {
+        "name": "Pozostało trybu automatycznego"
+      }
+    },
+    "switch": {
+      "child_lock": {
+        "name": "Blokada rodzicielska"
+      },
+      "prompt_sound": {
+        "name": "Dźwięk powiadomienia"
+      },
+      "led": {
+        "name": "Wskaźnik LED"
+      },
+      "atmosphere_light": {
+        "name": "Podświetlenie"
+      },
+      "auto_lock": {
+        "name": "Automatyczna blokada"
+      },
+      "do_not_disturb": {
+        "name": "Nie przeszkadzać"
+      },
+      "long_ring": {
+        "name": "Długi sygnał"
+      }
+    },
+    "time": {
+      "dnd_start": {
+        "name": "Początek trybu nie przeszkadzać"
+      },
+      "dnd_end": {
+        "name": "Koniec trybu nie przeszkadzać"
+      }
+    }
+  },
+  "services": {
+    "feed": {
+      "name": "Nakarm",
+      "description": "Wydaje karmę teraz i czeka na raport karmnika. Zwraca wynik i liczbę wydanych porcji.",
+      "fields": {
+        "device_id": {
+          "name": "Karmnik",
+          "description": "Karmnik, którego dotyczy akcja."
+        },
+        "portions": {
+          "name": "Porcje",
+          "description": "Liczba porcji do wydania (1–15)."
+        }
+      }
+    },
+    "set_feeding": {
+      "name": "Ustaw karmienie",
+      "description": "Dodaje zaplanowane karmienie albo zmienia to o tej samej godzinie. Pominięte pola zachowują obecne wartości (nowe karmienie: codziennie, 1 porcja, włączone).",
+      "fields": {
+        "device_id": {
+          "name": "Karmnik",
+          "description": "Karmnik, którego dotyczy akcja."
+        },
+        "time": {
+          "name": "Godzina",
+          "description": "Kiedy karmić."
+        },
+        "weekdays": {
+          "name": "Dni",
+          "description": "Dni tygodnia karmienia."
+        },
+        "portions": {
+          "name": "Porcje",
+          "description": "Liczba porcji do wydania (1–15)."
+        },
+        "enabled": {
+          "name": "Włączone",
+          "description": "Czy to karmienie jest aktywne."
+        }
+      }
+    },
+    "remove_feeding": {
+      "name": "Usuń karmienie",
+      "description": "Usuwa zaplanowane karmienie o podanej godzinie.",
+      "fields": {
+        "device_id": {
+          "name": "Karmnik",
+          "description": "Karmnik, którego dotyczy akcja."
+        },
+        "time": {
+          "name": "Godzina",
+          "description": "Godzina karmienia do usunięcia."
+        }
+      }
+    },
+    "set_feeding_schedule": {
+      "name": "Ustaw harmonogram karmienia",
+      "description": "Zastępuje cały harmonogram karmienia (do 10 karmień).",
+      "fields": {
+        "device_id": {
+          "name": "Karmnik",
+          "description": "Karmnik, którego dotyczy akcja."
+        },
+        "schedule": {
+          "name": "Harmonogram",
+          "description": "Lista karmień: godzina (HH:MM) i opcjonalnie dni (mon–sun, domyślnie codziennie), porcje (1–15, domyślnie 1) oraz enabled (domyślnie true)."
+        }
+      }
+    },
+    "get_feeding_schedule": {
+      "name": "Pobierz harmonogram karmienia",
+      "description": "Zwraca harmonogram karmienia odczytany z karmnika.",
+      "fields": {
+        "device_id": {
+          "name": "Karmnik",
+          "description": "Karmnik, którego dotyczy akcja."
+        }
+      }
+    },
+    "set_feed_plan": {
+      "name": "Ustaw plan karmienia (przestarzałe)",
+      "description": "Przestarzałe: użyj „Ustaw harmonogram karmienia”.",
+      "fields": {
+        "device_id": {
+          "name": "Karmnik",
+          "description": "Karmnik, którego dotyczy akcja."
+        },
+        "schedule": {
+          "name": "Harmonogram",
+          "description": "Tak jak w „Ustaw harmonogram karmienia”."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "mon": "Poniedziałek",
+        "tue": "Wtorek",
+        "wed": "Środa",
+        "thu": "Czwartek",
+        "fri": "Piątek",
+        "sat": "Sobota",
+        "sun": "Niedziela"
+      }
+    }
+  },
+  "issues": {
+    "unsupported_model": {
+      "title": "{name} nie jest obsługiwany",
+      "description": "{name} to DU-F14B lub DU-CP01B. Te modele używają innego protokołu, którego ta integracja jeszcze nie obsługuje, więc nie zostały skonfigurowane. Usuń urządzenie albo śledź zgłoszenia projektu."
+    },
+    "deprecated_set_feed_plan": {
+      "title": "Akcja „Ustaw plan karmienia” jest przestarzała",
+      "description": "Automatyzacja lub skrypt używa `petnetizen_ble.set_feed_plan`. Zastąp ją `petnetizen_ble.set_feeding_schedule`, która przyjmuje te same pola, a potem zignoruj ten komunikat."
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "Nie znaleziono urządzenia Pet Netizen dla urządzenia {device_id}."
+    },
+    "entry_not_loaded": {
+      "message": "{name} nie jest załadowany; sprawdź, czy karmnik jest w zasięgu."
+    },
+    "not_a_feeder": {
+      "message": "{name} to zabawka, nie karmnik."
+    },
+    "not_found": {
+      "message": "Żaden adapter Bluetooth ani proxy nie widzi {name} ({address})."
+    },
+    "cannot_connect": {
+      "message": "Nie udało się połączyć z {name}: {reason}"
+    },
+    "verification_rejected": {
+      "message": "{name} odrzucił kod weryfikacyjny."
+    },
+    "unsupported_model": {
+      "message": "{name} używa protokołu, którego ta integracja nie obsługuje."
+    },
+    "set_feed_plan_failed": {
+      "message": "Nie udało się zapisać harmonogramu karmienia w {name}: {reason}"
+    },
+    "set_feed_plan_refused": {
+      "message": "{name} odrzucił harmonogram karmienia."
+    },
+    "schedule_unknown": {
+      "message": "Harmonogram karmienia {name} nie został jeszcze odczytany; spróbuj ponownie, gdy karmnik będzie w zasięgu."
+    },
+    "too_many_feedings": {
+      "message": "Karmnik może mieć co najwyżej {max} zaplanowanych karmień."
+    },
+    "duplicate_feeding_time": {
+      "message": "Więcej niż jedno karmienie o {time}."
+    },
+    "feeding_not_found": {
+      "message": "{name} nie ma karmienia o {time}."
+    },
+    "write_failed": {
+      "message": "Nie udało się wysłać polecenia do {name}: {reason}"
+    },
+    "write_refused": {
+      "message": "{name} odrzucił zmianę."
+    },
+    "state_unknown": {
+      "message": "{name} nie zgłosił jeszcze bieżących ustawień; spróbuj ponownie, gdy karmnik będzie w zasięgu."
+    },
+    "feed_rejected": {
+      "message": "{name} odmówił karmienia."
+    },
+    "feed_no_response": {
+      "message": "{name} nie odpowiedział na polecenie karmienia; karma mogła nie zostać wydana."
+    },
+    "feed_failed": {
+      "message": "{name} zgłosił nieudane karmienie: wydano {dispensed} z {requested} porcji."
+    },
+    "feed_failed_out_of_food": {
+      "message": "W {name} skończyła się karma: wydano {dispensed} z {requested} porcji."
+    },
+    "feed_failed_jammed": {
+      "message": "Karma zablokowała się w {name}: wydano {dispensed} z {requested} porcji."
+    }
+  }
+}

@@ -3,19 +3,40 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Add Pet Netizen feeder",
+        "title": "Add a Pet Netizen device",
         "description": "Choose a feeder found by Home Assistant's Bluetooth.",
         "data": {
           "address": "Device",
           "verification_code": "Verification code"
         },
         "data_description": {
+          "address": "Feeders show up here once a Bluetooth adapter or proxy has seen them advertise.",
           "verification_code": "Leave 00000000 unless you set a custom code in the Pet Netizen app."
         }
       },
       "bluetooth_confirm": {
-        "title": "Add Pet Netizen feeder",
+        "title": "Add a Pet Netizen device",
         "description": "Add {name}?",
+        "data": {
+          "verification_code": "Verification code"
+        },
+        "data_description": {
+          "verification_code": "Leave 00000000 unless you set a custom code in the Pet Netizen app."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Verification code rejected",
+        "description": "{name} rejected its verification code. Enter the code set in the Pet Netizen app.",
+        "data": {
+          "verification_code": "Verification code"
+        },
+        "data_description": {
+          "verification_code": "Leave 00000000 unless you set a custom code in the Pet Netizen app."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the verification code",
+        "description": "The new code is checked against {name} before it is saved.",
         "data": {
           "verification_code": "Verification code"
         },
@@ -31,100 +52,318 @@
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
       "no_devices_found": "[%key:common::config_flow::abort::no_devices_found%]",
-      "not_supported": "This device is not a supported Pet Netizen feeder."
+      "not_supported": "This device is not a Pet Netizen feeder.",
+      "unsupported_model": "{name} uses a protocol this integration does not support yet (DU-F14B and DU-CP01B).",
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Connection",
+        "data": {
+          "keep_connected": "Stay connected",
+          "poll_interval": "Poll interval"
+        },
+        "data_description": {
+          "keep_connected": "Keep the Bluetooth link open, so changes made on the feeder (and feeds) show up at once. Turn off to free the connection between polls, for example to use the Pet Netizen app; actions then connect on demand.",
+          "poll_interval": "How often to read the feeder's settings and schedule."
+        }
+      }
     }
   },
   "entity": {
-    "switch": {
-      "child_lock": { "name": "Child lock" },
-      "prompt_sound": { "name": "Prompt sound" },
-      "led": { "name": "LED indicator" },
-      "atmosphere_light": { "name": "Atmosphere light" },
-      "auto_lock": { "name": "Auto lock" },
-      "do_not_disturb": { "name": "Do not disturb" },
-      "long_ring": { "name": "Long ring" },
-      "cp01b_sound": { "name": "Sound" }
-    },
     "binary_sensor": {
-      "fault": { "name": "Fault" },
-      "low_battery": { "name": "Low battery" },
-      "stuck_grain": { "name": "Food stuck" },
-      "food_blocked": { "name": "Food outlet blocked" },
-      "out_of_food": { "name": "Out of food" }
-    },
-    "sensor": {
-      "battery_level": { "name": "Battery" },
-      "power_source": {
-        "name": "Power source",
-        "state": { "mains": "Mains", "battery": "Battery" }
+      "fault": {
+        "name": "Fault"
       },
-      "feed_plan": { "name": "Feed plan" },
-      "next_feeding": { "name": "Next feeding" },
-      "feeding_status": {
-        "name": "Feeding status",
-        "state": { "idle": "Idle", "feeding": "Feeding", "done": "Done", "failed": "Failed" }
+      "low_battery": {
+        "name": "Low battery"
       },
-      "last_feed_time": { "name": "Last feed time" },
-      "tc02_auto_countdown_remaining": { "name": "Countdown remaining" }
+      "stuck_grain": {
+        "name": "Food stuck"
+      },
+      "food_blocked": {
+        "name": "Food outlet blocked"
+      },
+      "out_of_food": {
+        "name": "Out of food"
+      }
     },
     "button": {
-      "feed_now": { "name": "Feed now" },
-      "sync_time": { "name": "Sync time" }
+      "feed_now": {
+        "name": "Feed now"
+      },
+      "sync_time": {
+        "name": "Set clock"
+      }
+    },
+    "calendar": {
+      "feeding_schedule": {
+        "name": "Feeding schedule"
+      }
+    },
+    "event": {
+      "feeding": {
+        "name": "Feeding",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "fed": "Fed",
+              "feeding_failed": "Feeding failed"
+            }
+          },
+          "trigger": {
+            "name": "Trigger",
+            "state": {
+              "scheduled": "Scheduled",
+              "manual": "Manual"
+            }
+          },
+          "portions": {
+            "name": "Portions"
+          },
+          "requested": {
+            "name": "Requested portions"
+          },
+          "feed_time": {
+            "name": "Feed time"
+          },
+          "out_of_food": {
+            "name": "Out of food"
+          },
+          "food_stuck": {
+            "name": "Food stuck"
+          },
+          "outlet_blocked": {
+            "name": "Outlet blocked"
+          }
+        }
+      }
     },
     "number": {
-      "portions": { "name": "Portions" },
-      "operation_mode": { "name": "Operation mode" },
-      "rotation_mode": { "name": "Rotation mode" },
-      "volume": { "name": "Volume" },
-      "playback_frequency": { "name": "Playback frequency" },
-      "sound_effect": { "name": "Sound effect" },
-      "auto_mode_countdown": { "name": "Auto mode countdown" },
-      "fun_mode": { "name": "Fun mode" },
-      "tc02_operation_mode": { "name": "Operation mode" },
-      "tc02_rotation_mode": { "name": "Rotation mode" },
-      "tc02_mood_light_mode": { "name": "Mood light mode" },
-      "tc02_led_color": { "name": "LED color" },
-      "tc02_sound_effect": { "name": "Sound effect" },
-      "tc02_playback_frequency": { "name": "Playback frequency" },
-      "tc02_volume": { "name": "Volume" },
-      "tc02_auto_mode_countdown": { "name": "Auto mode countdown" },
-      "tc02_color_r": { "name": "Color red" },
-      "tc02_color_g": { "name": "Color green" },
-      "tc02_color_b": { "name": "Color blue" }
+      "portions": {
+        "name": "Portions"
+      },
+      "tc02_volume": {
+        "name": "Volume"
+      },
+      "tc02_auto_mode_countdown": {
+        "name": "Auto mode duration"
+      },
+      "tc02_color_r": {
+        "name": "Custom color red"
+      },
+      "tc02_color_g": {
+        "name": "Custom color green"
+      },
+      "tc02_color_b": {
+        "name": "Custom color blue"
+      }
+    },
+    "select": {
+      "tc02_operation_mode": {
+        "name": "Mode",
+        "state": {
+          "manual": "Manual",
+          "auto": "Auto",
+          "fun": "Fun"
+        }
+      },
+      "tc02_rotation_mode": {
+        "name": "Rotation",
+        "state": {
+          "standard": "Standard",
+          "mild": "Mild"
+        }
+      },
+      "tc02_mood_light_mode": {
+        "name": "Mood light",
+        "state": {
+          "single_color": "Single color",
+          "color_cycle": "Color cycle"
+        }
+      },
+      "tc02_led_color": {
+        "name": "Light color",
+        "state": {
+          "white": "White",
+          "red": "Red",
+          "green": "Green",
+          "blue": "Blue",
+          "yellow": "Yellow",
+          "purple": "Purple",
+          "cyan": "Cyan",
+          "custom": "Custom"
+        }
+      },
+      "tc02_sound_effect": {
+        "name": "Sound",
+        "state": {
+          "all": "All, in a loop",
+          "mouse": "Mouse",
+          "cat_1": "Cat 1",
+          "cat_2": "Cat 2",
+          "plastic_bag": "Plastic bag",
+          "kitten": "Kitten",
+          "bird": "Bird"
+        }
+      },
+      "tc02_playback_frequency": {
+        "name": "Sound frequency",
+        "state": {
+          "fast": "Fast",
+          "moderate": "Moderate",
+          "slow": "Slow"
+        }
+      }
+    },
+    "sensor": {
+      "power_source": {
+        "name": "Power source",
+        "state": {
+          "mains": "Mains",
+          "battery": "Battery",
+          "mains_and_battery": "Mains with backup batteries"
+        }
+      },
+      "feeding_status": {
+        "name": "Feeding status",
+        "state": {
+          "idle": "Idle",
+          "feeding": "Feeding",
+          "done": "Done",
+          "failed": "Failed"
+        }
+      },
+      "next_feeding": {
+        "name": "Next feeding"
+      },
+      "last_feed_time": {
+        "name": "Last feeding"
+      },
+      "last_feed_portions": {
+        "name": "Last feeding portions"
+      },
+      "portions_today": {
+        "name": "Portions today"
+      },
+      "feed_plan": {
+        "name": "Scheduled feedings"
+      },
+      "tc02_auto_countdown_remaining": {
+        "name": "Auto mode remaining"
+      }
+    },
+    "switch": {
+      "child_lock": {
+        "name": "Child lock"
+      },
+      "prompt_sound": {
+        "name": "Prompt sound"
+      },
+      "led": {
+        "name": "LED indicator"
+      },
+      "atmosphere_light": {
+        "name": "Atmosphere light"
+      },
+      "auto_lock": {
+        "name": "Auto lock"
+      },
+      "do_not_disturb": {
+        "name": "Do not disturb"
+      },
+      "long_ring": {
+        "name": "Long ring"
+      }
     },
     "time": {
-      "dnd_start": { "name": "Do not disturb start" },
-      "dnd_end": { "name": "Do not disturb end" }
+      "dnd_start": {
+        "name": "Do not disturb start"
+      },
+      "dnd_end": {
+        "name": "Do not disturb end"
+      }
     }
   },
   "services": {
+    "feed": {
+      "name": "Feed",
+      "description": "Dispenses food now and waits for the feeder's report. Responds with the outcome and the portions dispensed.",
+      "fields": {
+        "device_id": {
+          "name": "Feeder",
+          "description": "The feeder to use."
+        },
+        "portions": {
+          "name": "Portions",
+          "description": "Portions to dispense (1–15)."
+        }
+      }
+    },
     "set_feeding": {
       "name": "Set feeding",
-      "description": "Adds a scheduled feeding, or updates the one at the same time.",
+      "description": "Adds a scheduled feeding, or changes the one at the same time. Fields you leave out keep their current value (for a new feeding: every day, 1 portion, enabled).",
       "fields": {
-        "device_id": { "name": "Feeder", "description": "The feeder to update." },
-        "time": { "name": "Time", "description": "When to feed." },
-        "weekdays": { "name": "Days", "description": "Days of the week to feed on." },
-        "portions": { "name": "Portions", "description": "Portions to dispense (1–15)." },
-        "enabled": { "name": "Enabled", "description": "Whether this feeding is active." }
+        "device_id": {
+          "name": "Feeder",
+          "description": "The feeder to use."
+        },
+        "time": {
+          "name": "Time",
+          "description": "When to feed."
+        },
+        "weekdays": {
+          "name": "Days",
+          "description": "Days of the week to feed on."
+        },
+        "portions": {
+          "name": "Portions",
+          "description": "Portions to dispense (1–15)."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether this feeding is active."
+        }
       }
     },
     "remove_feeding": {
       "name": "Remove feeding",
       "description": "Removes the scheduled feeding at the given time.",
       "fields": {
-        "device_id": { "name": "Feeder", "description": "The feeder to update." },
-        "time": { "name": "Time", "description": "Time of the feeding to remove." }
+        "device_id": {
+          "name": "Feeder",
+          "description": "The feeder to use."
+        },
+        "time": {
+          "name": "Time",
+          "description": "Time of the feeding to remove."
+        }
       }
     },
     "set_feeding_schedule": {
       "name": "Set feeding schedule",
       "description": "Replaces the whole feeding schedule (up to 10 feedings).",
       "fields": {
-        "device_id": { "name": "Feeder", "description": "The feeder to update." },
+        "device_id": {
+          "name": "Feeder",
+          "description": "The feeder to use."
+        },
         "schedule": {
           "name": "Schedule",
-          "description": "List of feedings, each with time (HH:MM), weekdays (mon–sun), portions (1–15) and enabled."
+          "description": "List of feedings, each with time (HH:MM) and optionally weekdays (mon–sun, default every day), portions (1–15, default 1) and enabled (default true)."
+        }
+      }
+    },
+    "get_feeding_schedule": {
+      "name": "Get feeding schedule",
+      "description": "Responds with the feeding schedule as the feeder reported it.",
+      "fields": {
+        "device_id": {
+          "name": "Feeder",
+          "description": "The feeder to use."
         }
       }
     },
@@ -132,8 +371,14 @@
       "name": "Set feed plan (deprecated)",
       "description": "Deprecated: use Set feeding schedule.",
       "fields": {
-        "device_id": { "name": "Feeder", "description": "The feeder to update." },
-        "schedule": { "name": "Schedule", "description": "Same as Set feeding schedule." }
+        "device_id": {
+          "name": "Feeder",
+          "description": "The feeder to use."
+        },
+        "schedule": {
+          "name": "Schedule",
+          "description": "Same as Set feeding schedule."
+        }
       }
     }
   },
@@ -150,15 +395,79 @@
       }
     }
   },
+  "issues": {
+    "unsupported_model": {
+      "title": "{name} is not supported",
+      "description": "{name} is a DU-F14B or DU-CP01B. These models use another protocol, which this integration does not implement yet, so it was not set up. Remove the device, or follow the project's issue tracker for support."
+    },
+    "deprecated_set_feed_plan": {
+      "title": "The Set feed plan action is deprecated",
+      "description": "An automation or script uses `petnetizen_ble.set_feed_plan`. Replace it with `petnetizen_ble.set_feeding_schedule`, which takes the same fields, then ignore this message."
+    }
+  },
   "exceptions": {
-    "device_not_found": { "message": "No Pet Netizen feeder found for device {device_id}." },
-    "entry_not_loaded": { "message": "{name} is not loaded; check that the feeder is reachable." },
-    "set_feed_plan_failed": { "message": "Could not write the feeding schedule to {name}." },
-    "schedule_unknown": { "message": "The feeding schedule of {name} has not been read yet; try again when the feeder is reachable." },
-    "too_many_feedings": { "message": "A feeder can hold at most {max} scheduled feedings." },
-    "duplicate_feeding_time": { "message": "More than one feeding at {time}." },
-    "feeding_not_found": { "message": "{name} has no feeding at {time}." },
-    "write_failed": { "message": "{name} did not accept the change; check that the feeder is in range." },
-    "state_unknown": { "message": "{name} has not reported its current settings yet; try again when the feeder is reachable." }
+    "device_not_found": {
+      "message": "No Pet Netizen device found for device {device_id}."
+    },
+    "entry_not_loaded": {
+      "message": "{name} is not loaded; check that the feeder is reachable."
+    },
+    "not_a_feeder": {
+      "message": "{name} is a toy, not a feeder."
+    },
+    "not_found": {
+      "message": "No Bluetooth adapter or proxy can see {name} ({address})."
+    },
+    "cannot_connect": {
+      "message": "Could not connect to {name}: {reason}"
+    },
+    "verification_rejected": {
+      "message": "{name} rejected the verification code."
+    },
+    "unsupported_model": {
+      "message": "{name} uses a protocol this integration does not support."
+    },
+    "set_feed_plan_failed": {
+      "message": "Could not write the feeding schedule to {name}: {reason}"
+    },
+    "set_feed_plan_refused": {
+      "message": "{name} refused the feeding schedule."
+    },
+    "schedule_unknown": {
+      "message": "The feeding schedule of {name} has not been read yet; try again when the feeder is reachable."
+    },
+    "too_many_feedings": {
+      "message": "A feeder can hold at most {max} scheduled feedings."
+    },
+    "duplicate_feeding_time": {
+      "message": "More than one feeding at {time}."
+    },
+    "feeding_not_found": {
+      "message": "{name} has no feeding at {time}."
+    },
+    "write_failed": {
+      "message": "Could not send the command to {name}: {reason}"
+    },
+    "write_refused": {
+      "message": "{name} refused the change."
+    },
+    "state_unknown": {
+      "message": "{name} has not reported its current settings yet; try again when the feeder is reachable."
+    },
+    "feed_rejected": {
+      "message": "{name} refused to feed."
+    },
+    "feed_no_response": {
+      "message": "{name} did not answer the feed command; it may not have fed."
+    },
+    "feed_failed": {
+      "message": "{name} reported a failed feed: {dispensed} of {requested} portions dispensed."
+    },
+    "feed_failed_out_of_food": {
+      "message": "{name} is out of food: {dispensed} of {requested} portions dispensed."
+    },
+    "feed_failed_jammed": {
+      "message": "Food is stuck in {name}: {dispensed} of {requested} portions dispensed."
+    }
   }
 }

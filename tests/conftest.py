@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 from bleak.backends.device import BLEDevice
@@ -52,6 +52,17 @@ def service_info(name: str = NAME, address: str = ADDRESS, uuids=None) -> Blueto
 
 
 @pytest.fixture
+def entity_registry_enabled_by_default() -> Generator[None]:
+    """Create entities that are disabled by default as enabled."""
+    with patch(
+        "homeassistant.helpers.entity.Entity.entity_registry_enabled_default",
+        new_callable=PropertyMock,
+        return_value=True,
+    ):
+        yield
+
+
+@pytest.fixture
 def config_entry() -> MockConfigEntry:
     """A configured feeder."""
     return MockConfigEntry(
@@ -76,6 +87,7 @@ def mock_ble_device() -> Generator[MagicMock]:
 def mock_device() -> Generator[MagicMock]:
     """NetizenBLEDevice with the BLE side replaced; real model-feature logic."""
     from custom_components.petnetizen_ble.device import NetizenBLEDevice
+    from petnetizen_feeder import FeedOutcome, FeedResult
 
     real = NetizenBLEDevice(ADDRESS, ble_name=NAME)
     device = MagicMock(spec=NetizenBLEDevice)
@@ -83,7 +95,13 @@ def mock_device() -> Generator[MagicMock]:
     device.name = NAME
     device.device_type = "standard"
     device.is_connected = True
+    device.verification_rejected = False
+    device.last_error = None
+    device.last_time_sync = None
+    device.feed_records = []
     device.features = real.features
+    device.model = real.model
+    device.dispenses_food = real.dispenses_food
     device.supports.side_effect = real.supports
     device.snapshot.return_value = {
         "child_lock": True,
@@ -91,18 +109,34 @@ def mock_device() -> Generator[MagicMock]:
         "led": False,
         "fault_code": 0,
         "feeding_status": "idle",
-        "power_mode": "DC Power",
+        "power_source": "dc",
         "device_version": "110",
         "feed_plan_slots": [{"weekdays": ["mon"], "time": "08:00", "portions": 1, "enabled": True}],
     }
     device.get_state.side_effect = lambda key, default=None: device.snapshot.return_value.get(
         key, default
     )
+    device.refresh = AsyncMock(side_effect=lambda: device.snapshot.return_value)
     device.subscribe.return_value = lambda: None
+    device.subscribe_feed_records.return_value = lambda: None
+    device.subscribe_connection.return_value = lambda: None
     device.connect = AsyncMock(return_value=True)
     device.disconnect = AsyncMock()
-    device.query_status = AsyncMock()
     device.async_ensure_connected = AsyncMock(return_value=True)
-    device.set_feed_plan = AsyncMock(return_value=True)
+    device.sync_time = AsyncMock()
+    device.feed = AsyncMock(return_value=FeedResult(FeedOutcome.ACKNOWLEDGED, 1))
+    for setter in (
+        "set_feed_plan",
+        "set_child_lock",
+        "set_prompt_sound",
+        "set_led",
+        "set_auto_lock",
+        "set_atmosphere_light",
+        "set_long_ring",
+        "set_do_not_disturb",
+        "set_toy_value",
+        "set_toy_color",
+    ):
+        setattr(device, setter, AsyncMock(return_value=True))
     with patch("custom_components.petnetizen_ble.connection.NetizenBLEDevice", return_value=device):
         yield device

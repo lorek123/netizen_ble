@@ -1,4 +1,4 @@
-"""Netizen BLE binary sensor entities."""
+"""Pet Netizen BLE binary sensors (feeder problems)."""
 
 from __future__ import annotations
 
@@ -8,27 +8,23 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from petnetizen_feeder import decode_fault_flags
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from petnetizen_feeder import FaultFlags, PowerSource
 
-from .coordinator import NetizenBLEConfigEntry, NetizenBLECoordinator
+from .coordinator import NetizenBLEConfigEntry
 from .entity import NetizenBLEEntity
+
+PARALLEL_UPDATES = 0
 
 BINARY_SENSORS: list[BinarySensorEntityDescription] = [
     BinarySensorEntityDescription(
-        key="fault",
-        translation_key="fault",
-        device_class=BinarySensorDeviceClass.PROBLEM,
+        key="fault", translation_key="fault", device_class=BinarySensorDeviceClass.PROBLEM
     ),
     BinarySensorEntityDescription(
         key="low_battery",
         translation_key="low_battery",
         device_class=BinarySensorDeviceClass.BATTERY,
     ),
-]
-
-# Individual FAULT (0A) bits; feeders only.
-FEEDER_PROBLEM_SENSORS: list[BinarySensorEntityDescription] = [
     BinarySensorEntityDescription(
         key="stuck_grain",
         translation_key="stuck_grain",
@@ -50,41 +46,37 @@ FEEDER_PROBLEM_SENSORS: list[BinarySensorEntityDescription] = [
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up Netizen BLE binary sensors."""
+    """Set up binary sensors (the fault report is a feeder feature)."""
     coordinator = entry.runtime_data
     device = coordinator.device
-    active = list(BINARY_SENSORS)
-    if device.device_type not in ("tc02", "cp01b"):
-        active += FEEDER_PROBLEM_SENSORS
-    entities = [
-        NetizenBLEBinarySensor(coordinator, desc) for desc in active if device.supports(desc.key)
-    ]
-    async_add_entities(entities)
+    if not device.dispenses_food:
+        return
+    async_add_entities(
+        NetizenBLEBinarySensor(coordinator, desc)
+        for desc in BINARY_SENSORS
+        if device.supports(desc.key)
+    )
 
 
 class NetizenBLEBinarySensor(NetizenBLEEntity, BinarySensorEntity):
-    """Netizen BLE binary sensor."""
-
-    def __init__(
-        self,
-        coordinator: NetizenBLECoordinator,
-        description: BinarySensorEntityDescription,
-    ) -> None:
-        super().__init__(coordinator, description)
+    """One problem the feeder reports in its fault frame."""
 
     @property
     def is_on(self) -> bool | None:
         data = self.coordinator.data or {}
-        key = self.entity_description.key
         code = data.get("fault_code")
         if code is None:
             return None
+        flags = FaultFlags.from_code(code)
+        power = PowerSource(data["power_source"]) if data.get("power_source") else None
+        key = self.entity_description.key
         if key == "fault":
-            return code != 0
-        flags = decode_fault_flags(code)
+            # As in the app: the low-battery bit is not a problem on mains power.
+            return flags.problem(power)
         if key == "low_battery":
-            # The app only trusts this bit while the feeder runs on batteries.
-            return flags["low_battery"] and data.get("power_mode") != "DC Power"
-        return flags.get(key)
+            if power is None:
+                return None
+            return flags.low_battery and power is PowerSource.BATTERY
+        return getattr(flags, key)

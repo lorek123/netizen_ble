@@ -6,11 +6,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from custom_components.petnetizen_ble import connection
+from custom_components.petnetizen_ble.const import DOMAIN
+from custom_components.petnetizen_ble.device import FeederUnsupportedError
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import ADDRESS
@@ -30,6 +33,8 @@ async def test_setup_and_unload(
     assert config_entry.runtime_data.device is mock_device
     (feeder,) = dr.async_get(hass).async_get_devices(identifiers={("petnetizen_ble", ADDRESS)})
     assert feeder.sw_version == "110"  # firmware lives in device info, not a sensor
+    assert (feeder.model, feeder.model_id) == ("W11B", "Du-W11B")
+    assert (dr.CONNECTION_BLUETOOTH, ADDRESS) in feeder.connections
     mock_device.connect.assert_awaited_once()
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
@@ -59,7 +64,12 @@ async def test_entities_follow_model_features(
     assert entity_id("switch", "do_not_disturb") is None
     assert entity_id("switch", "auto_lock") is None
     assert entity_id("time", "dnd_start") is None
-    assert entity_id("sensor", "battery_level") is None
+    assert entity_id("sensor", "battery_level") is None  # no model reports a percentage
+    assert entity_id("binary_sensor", "food_blocked") is None  # F03B only
+    assert entity_id("binary_sensor", "out_of_food")
+    assert entity_id("calendar", "feeding_schedule")
+    assert entity_id("event", "feeding")
+    assert entity_id("select", "tc02_operation_mode") is None
     # Removed in the core-readiness cleanup.
     assert entity_id("switch", "manual_feed") is None
     assert entity_id("button", "query_feed_plan") is None
@@ -97,6 +107,13 @@ async def test_orphaned_entities_are_removed(
     disabled = entity_registry.async_get_or_create(
         "switch",
         "petnetizen_ble",
+        f"{ADDRESS}_child_lock",
+        config_entry=config_entry,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    disabled_unsupported = entity_registry.async_get_or_create(
+        "switch",
+        "petnetizen_ble",
         f"{ADDRESS}_long_ring",
         config_entry=config_entry,
         disabled_by=er.RegistryEntryDisabler.USER,
@@ -108,6 +125,7 @@ async def test_orphaned_entities_are_removed(
     assert entity_registry.async_get(old_child_lock_sensor.entity_id) is None
     assert entity_registry.async_get(unsupported_dnd.entity_id) is None
     assert entity_registry.async_get(disabled.entity_id) is not None  # user's choice kept
+    assert entity_registry.async_get(disabled_unsupported.entity_id) is None
 
 
 async def test_retry_when_feeder_not_seen(
@@ -190,3 +208,101 @@ async def test_legacy_address_without_colons(
     with patch.object(connection, "NetizenBLEDevice", return_value=mock_device) as ctor:
         await hass.config_entries.async_setup(entry.entry_id)
     assert ctor.call_args.args[0] == ADDRESS
+
+
+@pytest.mark.parametrize("device_type", ["f14b", "cp01b"])
+async def test_unsupported_model_is_not_set_up(
+    hass: HomeAssistant,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+    issue_registry: ir.IssueRegistry,
+    device_type: str,
+) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Old",
+        unique_id=ADDRESS,
+        data={"address": ADDRESS, "device_type": device_type},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    mock_device.connect.assert_not_called()
+    assert issue_registry.async_get_issue(DOMAIN, f"unsupported_model_{entry.entry_id}")
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert not issue_registry.async_get_issue(DOMAIN, f"unsupported_model_{entry.entry_id}")
+
+
+async def test_library_refusing_the_model_is_not_retried(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+) -> None:
+    mock_device.connect.side_effect = FeederUnsupportedError("F14B")
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+
+
+async def test_rejected_code_starts_reauth(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+) -> None:
+    mock_device.connect.return_value = False
+    mock_device.verification_rejected = True
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    (flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert flow["context"]["source"] == "reauth"
+
+
+async def test_toy_gets_no_feeding_entities(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+) -> None:
+    from custom_components.petnetizen_ble.device import NetizenBLEDevice
+
+    toy = NetizenBLEDevice(ADDRESS, device_type="tc02", ble_name="Du-TC02_E6C00709A3D3")
+    mock_device.device_type = "tc02"
+    mock_device.features = toy.features
+    mock_device.model = toy.model
+    mock_device.dispenses_food = False
+    mock_device.supports.side_effect = toy.supports
+    mock_device.snapshot.return_value = {"tc02_operation_mode": 1, "tc02_volume": 20}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Toy",
+        unique_id=ADDRESS,
+        data={"address": ADDRESS, "device_type": "tc02"},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    platforms = {
+        e.unique_id.removeprefix(f"{ADDRESS}_"): e.domain
+        for e in er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+    }
+    for key in (
+        "feed_now",
+        "portions",
+        "feeding_schedule",
+        "feeding",
+        "next_feeding",
+        "fault",
+        "out_of_food",
+    ):
+        assert key not in platforms
+    assert platforms["tc02_operation_mode"] == "select"
+    assert platforms["tc02_volume"] == "number"
+    state = hass.states.get(
+        entity_registry.async_get_entity_id("select", DOMAIN, f"{ADDRESS}_tc02_operation_mode")
+    )
+    assert state.state == "auto"
