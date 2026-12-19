@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, is_hhmm
 
 SWITCHES: list[SwitchEntityDescription] = [
     SwitchEntityDescription(
@@ -96,32 +96,27 @@ class NetizenBLESwitch(NetizenBLEEntity, SwitchEntity):
 
     async def _set_state(self, enabled: bool) -> None:
         key = self.entity_description.key
-        if key == "child_lock":
-            await self._device.set_child_lock(enabled)
-        elif key == "prompt_sound":
-            await self._device.set_prompt_sound(enabled)
-        elif key == "led":
-            await self._device.set_led(enabled)
-        elif key == "atmosphere_light":
-            await self._device.set_atmosphere_light(enabled)
-        elif key == "auto_lock":
-            await self._device.set_auto_lock(enabled)
-        elif key == "do_not_disturb":
-            data = self.coordinator.data or {}
-            await self._device.set_do_not_disturb(
+        if key == "do_not_disturb":
+            write = self._device.set_do_not_disturb(
                 enabled,
-                start_time=data.get("dnd_start", "22:00"),
-                end_time=data.get("dnd_end", "08:00"),
+                start_time=self._reported("dnd_start", is_hhmm),
+                end_time=self._reported("dnd_end", is_hhmm),
             )
-        elif key == "long_ring":
-            await self._device.set_long_ring(enabled)
-        elif key == "cp01b_sound":
-            await self._device.set_cp01b_prompt_sound(enabled)
+        else:
+            setter = {
+                "child_lock": self._device.set_child_lock,
+                "prompt_sound": self._device.set_prompt_sound,
+                "led": self._device.set_led,
+                "atmosphere_light": self._device.set_atmosphere_light,
+                "auto_lock": self._device.set_auto_lock,
+                "long_ring": self._device.set_long_ring,
+                "cp01b_sound": self._device.set_cp01b_prompt_sound,
+            }[key]
+            write = setter(enabled)
+        await self._async_write(write)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_state(True)
-        self.coordinator.hass.async_create_task(self.coordinator.async_request_refresh())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._set_state(False)
-        self.coordinator.hass.async_create_task(self.coordinator.async_request_refresh())

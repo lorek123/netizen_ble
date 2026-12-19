@@ -53,8 +53,7 @@ class NetizenBLEButton(NetizenBLEEntity, ButtonEntity):
     async def async_press(self) -> None:
         if self.entity_description.key == "feed_now":
             portions = getattr(self.coordinator, "_feed_portions", 1) or 1
-            await self._device.trigger_feed(portions=portions)
-        elif self.entity_description.key == "sync_time":
-            await self._device.sync_time()
-        # Refresh in background so the button returns immediately; state will update shortly
-        self.coordinator.hass.async_create_task(self.coordinator.async_request_refresh())
+            write = self._device.trigger_feed(portions=portions)
+        else:
+            write = self._device.sync_time()
+        await self._async_write(write)

@@ -18,6 +18,37 @@ _LOGGER = logging.getLogger(__name__)
 # Weekday order used when reporting and validating schedule slots.
 WEEKDAY_ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
+
+def _parse_schedule(raw: Any) -> list[dict[str, Any]] | None:
+    """The feeder's plan as slot dicts, or None if any part of it cannot be read."""
+    if not isinstance(raw, list):
+        return None
+    slots = []
+    for item in raw:
+        if not isinstance(item, dict):
+            return None
+        weekdays, time_str = item.get("weekdays"), item.get("time")
+        portions, enabled = item.get("portions"), item.get("enabled")
+        if (
+            not isinstance(weekdays, list)
+            or not set(weekdays) <= set(WEEKDAY_ORDER)
+            or not isinstance(time_str, str)
+            or not dt_util.parse_time(time_str)
+            or not isinstance(portions, int)
+            or not isinstance(enabled, bool)
+        ):
+            return None
+        slots.append(
+            {
+                "weekdays": [day for day in WEEKDAY_ORDER if day in weekdays],
+                "time": time_str,
+                "portions": portions,
+                "enabled": enabled,
+            }
+        )
+    return slots
+
+
 # Entity/state key -> ModelFeatures field. Keys not listed are always supported.
 _FEATURE_FIELDS = {
     "child_lock": "child_lock",
@@ -129,8 +160,9 @@ class NetizenBLEDevice:
             changed["feeding_status"] = fields["feeding_status_text"].lower()
         if "do_not_disturb" in fields:
             changed["dnd_enabled"] = fields["do_not_disturb"]
-            changed["dnd_start"] = fields.get("dnd_start", "22:00")
-            changed["dnd_end"] = fields.get("dnd_end", "08:00")
+            for key in ("dnd_start", "dnd_end"):
+                if key in fields:
+                    changed[key] = fields[key]
         if "feed_records" in fields and (last := self._device.get_last_feed_result()):
             changed["last_feed_result"] = last
         if not changed:
@@ -236,12 +268,12 @@ class NetizenBLEDevice:
         """Set feed schedule. slots: list of {weekdays, time, portions, enabled}."""
         schedules: list[FeedSchedule] = []
         for s in slots:
-            weekdays = s.get("weekdays") or Weekday.ALL_DAYS
+            weekdays = s["weekdays"]
             if isinstance(weekdays, str) and weekdays.lower() == "all":
                 weekdays = Weekday.ALL_DAYS
-            time_str = s.get("time", "08:00")
-            portions = min(15, max(1, s.get("portions", 1)))
-            enabled = s.get("enabled", True)
+            time_str = s["time"]
+            portions = min(15, max(1, s["portions"]))
+            enabled = s["enabled"]
             schedules.append(
                 FeedSchedule(weekdays=weekdays, time=time_str, portions=portions, enabled=enabled)
             )
@@ -303,23 +335,17 @@ class NetizenBLEDevice:
 
             try:
                 raw = await self._device.query_schedule()
-                # Library returns list of dicts; normalize to feed_plan_slots format
-                slots = []
-                for item in raw if isinstance(raw, list) else []:
-                    if isinstance(item, dict):
-                        slots.append(
-                            {
-                                "weekdays": item.get("weekdays", []),
-                                "time": item.get("time", "00:00"),
-                                "portions": item.get("portions", 1),
-                                "enabled": item.get("enabled", True),
-                            }
-                        )
-                    else:
-                        slots.append(
-                            {"weekdays": [], "time": "00:00", "portions": 1, "enabled": True}
-                        )
-                self._state["feed_plan_slots"] = slots
+                if raw is None:
+                    # No answer: keep the plan last read from the feeder. This is
+                    # not an empty plan, and writing it back would erase the real one.
+                    _LOGGER.debug("Schedule query not answered; keeping the last read plan")
+                elif (slots := _parse_schedule(raw)) is None:
+                    # Never keep a plan we could not read in full: actions write the
+                    # whole plan back, so a guessed slot would end up on the feeder.
+                    _LOGGER.warning("Ignoring a feeding schedule that could not be parsed: %r", raw)
+                    self._state.pop("feed_plan_slots", None)
+                else:
+                    self._state["feed_plan_slots"] = slots
                 self._notify_listeners()
             except Exception as e:
                 _LOGGER.debug("Query schedule failed: %s", e)

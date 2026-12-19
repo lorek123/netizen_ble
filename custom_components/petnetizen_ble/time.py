@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry, NetizenBLECoordinator
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, is_hhmm
 
 TIME_ENTITIES: list[TimeEntityDescription] = [
     TimeEntityDescription(
@@ -64,19 +64,13 @@ class NetizenBLETime(NetizenBLEEntity, TimeEntity):
             return None
 
     async def async_set_value(self, value: time) -> None:
-        data = self.coordinator.data or {}
-        key = self.entity_description.key
         new_time = f"{value.hour:02d}:{value.minute:02d}"
-        if key == "dnd_start":
-            await self._device.set_do_not_disturb(
-                enabled=data.get("dnd_enabled", False),
-                start_time=new_time,
-                end_time=data.get("dnd_end", "08:00"),
+        is_start = self.entity_description.key == "dnd_start"
+        # Start, end and on/off go to the feeder in one frame: keep the others as reported.
+        await self._async_write(
+            self._device.set_do_not_disturb(
+                enabled=self._reported("dnd_enabled", lambda v: isinstance(v, bool)),
+                start_time=new_time if is_start else self._reported("dnd_start", is_hhmm),
+                end_time=self._reported("dnd_end", is_hhmm) if is_start else new_time,
             )
-        elif key == "dnd_end":
-            await self._device.set_do_not_disturb(
-                enabled=data.get("dnd_enabled", False),
-                start_time=data.get("dnd_start", "22:00"),
-                end_time=new_time,
-            )
-        self.coordinator.hass.async_create_task(self.coordinator.async_request_refresh())
+        )

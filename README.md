@@ -97,7 +97,6 @@ power source and new feed records.
 | `sensor` | Countdown remaining | minutes |
 | `switch` | Prompt sound | On/off |
 | `button` | Sync time | |
-| `button` | Factory reset | |
 | `binary_sensor` | Fault | `problem` class |
 
 ## Services
