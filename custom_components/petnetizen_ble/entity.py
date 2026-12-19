@@ -26,12 +26,13 @@ def is_hhmm(value: Any) -> bool:
 
 
 def _platform_domain(cls: type) -> str:
-    """'switch' for an entity class built on homeassistant.components.switch.SwitchEntity."""
-    for base in cls.__mro__:
-        parts = base.__module__.split(".")
-        if len(parts) == 3 and parts[:2] == ["homeassistant", "components"]:
-            return parts[2]
-    raise TypeError(f"{cls.__name__} is not an entity platform class")
+    """'switch' for an entity class defined in this integration's switch.py.
+
+    Every entity class lives in the platform module named after its domain.
+    Home Assistant's own base-class modules are not used: their layout changes
+    between releases (2026.12 broke an earlier version of this check).
+    """
+    return cls.__module__.rsplit(".", 1)[-1]
 
 
 def device_info(coordinator: NetizenBLECoordinator) -> DeviceInfo:

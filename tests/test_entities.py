@@ -603,3 +603,27 @@ async def test_tc02_colour_needs_reported_channels(
         await call(hass, "number", "set_value", eid(hass, "number", "tc02_color_r"), value=1)
     assert err.value.translation_key == "state_unknown"
     toy.set_toy_color.assert_not_called()
+
+
+def test_every_entity_class_is_in_its_platform_module() -> None:
+    """The orphan cleanup keys entities by the platform module they live in."""
+    import importlib
+    import inspect
+
+    from custom_components.petnetizen_ble import PLATFORMS
+    from custom_components.petnetizen_ble.entity import NetizenBLEEntity, _platform_domain
+    from homeassistant.helpers.entity import Entity
+
+    found = 0
+    for platform in PLATFORMS:
+        module = importlib.import_module(f"custom_components.petnetizen_ble.{platform.value}")
+        base = importlib.import_module(f"homeassistant.components.{platform.value}")
+        for _, cls in inspect.getmembers(module, inspect.isclass):
+            if cls.__module__ != module.__name__ or not issubclass(cls, NetizenBLEEntity):
+                continue
+            assert issubclass(cls, Entity)
+            assert _platform_domain(cls) == platform.value
+            # The class really is an entity of that platform.
+            assert any(b.__module__.startswith(base.__name__) for b in cls.__mro__), cls.__name__
+            found += 1
+    assert found >= len(PLATFORMS)
