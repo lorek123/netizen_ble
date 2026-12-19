@@ -246,8 +246,9 @@ move a device between integrations, so the feeder has to be added again:
 
 ## Protocol
 
-EA/AE framing over Tuya BLE (service `0000ae30`), reverse engineered from the Pet Netizen
-Android app. See [PARITY.md](PARITY.md) for what the app can do and what this integration covers.
+EA/AE framing over BLE (service `0000ae30`). [docs/PROTOCOL.md](docs/PROTOCOL.md) describes
+the frames and commands. See [PARITY.md](PARITY.md) for what the app can do and what this
+integration covers.
 
 ## Development
 
