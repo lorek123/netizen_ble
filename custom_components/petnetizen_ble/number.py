@@ -269,19 +269,12 @@ class NetizenBLEDeviceNumber(NetizenBLEEntity, NumberEntity):
             "tc02_auto_countdown_total": self._device.set_tc02_auto_mode_countdown,
         }
         if key in ("tc02_color_r", "tc02_color_g", "tc02_color_b"):
-            data = self.coordinator.data or {}
-            r = int(data.get("tc02_color_r", 0))
-            g = int(data.get("tc02_color_g", 0))
-            b = int(data.get("tc02_color_b", 0))
-            if key == "tc02_color_r":
-                r = int_val
-            elif key == "tc02_color_g":
-                g = int_val
-            else:
-                b = int_val
-            await self._device.set_tc02_color_rgb(r, g, b)
+            # The colour is written as one RGB frame: keep the other channels as reported.
+            r, g, b = (
+                int_val if channel == key else int(self._reported(channel))
+                for channel in ("tc02_color_r", "tc02_color_g", "tc02_color_b")
+            )
+            write = self._device.set_tc02_color_rgb(r, g, b)
         else:
-            setter = setter_map.get(key)
-            if setter:
-                await setter(int_val)
-        self.coordinator.hass.async_create_task(self.coordinator.async_request_refresh())
+            write = setter_map[key](int_val)
+        await self._async_write(write)

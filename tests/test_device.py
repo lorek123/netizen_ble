@@ -58,6 +58,9 @@ def lib() -> Generator[MagicMock]:
         yield lib
 
 
+SLOT = {"weekdays": ["mon"], "time": "07:00", "portions": 1, "enabled": True}
+
+
 def make(ble_name: str | None = NAME, address: str = ADDRESS) -> NetizenBLEDevice:
     return NetizenBLEDevice(address, ble_name=ble_name)
 
@@ -150,14 +153,40 @@ async def test_query_status_survives_failures(lib: MagicMock) -> None:
     assert device.snapshot() == {}
 
 
-async def test_query_status_tolerates_odd_schedule(lib: MagicMock) -> None:
-    lib.query_schedule.return_value = [{}, "garbage"]
+async def test_query_status_keeps_weekdays_as_reported(lib: MagicMock) -> None:
+    lib.query_schedule.return_value = [
+        {"weekdays": [], "time": "06:00", "portions": 3, "enabled": False},
+        {"weekdays": ["sun", "mon"], "time": "08:00", "portions": 1, "enabled": True},
+    ]
     device = make()
     await device.query_status()
     assert device.snapshot()["feed_plan_slots"] == [
-        {"weekdays": [], "time": "00:00", "portions": 1, "enabled": True},
-        {"weekdays": [], "time": "00:00", "portions": 1, "enabled": True},
+        {"weekdays": [], "time": "06:00", "portions": 3, "enabled": False},
+        {"weekdays": ["mon", "sun"], "time": "08:00", "portions": 1, "enabled": True},
     ]
+
+
+@pytest.mark.parametrize(
+    "bad_item",
+    [
+        "garbage",
+        {},
+        {"weekdays": ["mon"], "portions": 1, "enabled": True},
+        {"weekdays": ["mon"], "time": "25:00", "portions": 1, "enabled": True},
+        {"weekdays": ["someday"], "time": "08:00", "portions": 1, "enabled": True},
+        {"weekdays": ["mon"], "time": "08:00", "enabled": True},
+        {"weekdays": ["mon"], "time": "08:00", "portions": 1},
+    ],
+)
+async def test_query_status_drops_unreadable_schedule(lib: MagicMock, bad_item) -> None:
+    """A plan with any unreadable slot is not kept, so it can never be written back."""
+    device = make()
+    await device.query_status()
+    assert device.snapshot()["feed_plan_slots"]
+
+    lib.query_schedule.return_value = [*LIB_QUERIES["query_schedule"], bad_item]
+    await device.query_status()
+    assert "feed_plan_slots" not in device.snapshot()
 
 
 async def test_query_status_ignores_missing_values(lib: MagicMock) -> None:
@@ -167,10 +196,7 @@ async def test_query_status_ignores_missing_values(lib: MagicMock) -> None:
     lib.query_schedule.return_value = None
     device = make(ble_name=None)
     await device.query_status()
-    assert device.snapshot() == {
-        "feed_plan_slots": [],
-        "last_feed_result": lib.get_last_feed_result(),
-    }
+    assert device.snapshot() == {"last_feed_result": lib.get_last_feed_result()}
 
 
 @pytest.mark.parametrize(
@@ -219,17 +245,24 @@ async def test_set_feed_plan(lib: MagicMock) -> None:
     device = make()
     assert await device.set_feed_plan(
         [
-            {"weekdays": "all", "time": "07:00", "portions": 99},
-            {"time": "19:00", "portions": 0, "enabled": False},
+            {"weekdays": "all", "time": "07:00", "portions": 99, "enabled": True},
+            {"weekdays": [], "time": "19:00", "portions": 0, "enabled": False},
         ]
     )
     (schedules,) = lib.set_schedule.await_args.args
     assert [(s.time, s.portions, s.enabled, len(s.weekdays)) for s in schedules] == [
         ("07:00", 15, True, 7),
-        ("19:00", 1, False, 7),
+        ("19:00", 1, False, 0),  # no weekdays stays no weekdays, not every day
     ]
     lib.set_schedule.side_effect = RuntimeError
-    assert await device.set_feed_plan([{"time": "07:00"}]) is False
+    assert await device.set_feed_plan([SLOT]) is False
+
+
+async def test_set_feed_plan_rejects_incomplete_slot(lib: MagicMock) -> None:
+    device = make()
+    with pytest.raises(KeyError):
+        await device.set_feed_plan([{"time": "07:00"}])
+    lib.set_schedule.assert_not_awaited()
 
 
 async def test_feed_sync_connect_disconnect(lib: MagicMock) -> None:
@@ -335,6 +368,16 @@ def test_pushed_status_dnd_and_feed_records(lib: MagicMock) -> None:
     }
 
 
+def test_pushed_dnd_without_times_keeps_reported_times(lib: MagicMock) -> None:
+    device = make()
+    push = pushed(lib)
+    push({"do_not_disturb": False})
+    assert device.snapshot() == {"dnd_enabled": False}  # no invented times
+    push({"do_not_disturb": True, "dnd_start": "21:00", "dnd_end": "06:00"})
+    push({"do_not_disturb": False})
+    assert device.snapshot() == {"dnd_enabled": False, "dnd_start": "21:00", "dnd_end": "06:00"}
+
+
 def test_pushed_fields_without_ha_state_are_ignored(lib: MagicMock) -> None:
     device = make()
     seen: list[dict] = []
@@ -358,5 +401,5 @@ async def test_written_schedule_is_shown_right_away(lib: MagicMock) -> None:
     assert seen[-1]["feed_plan_slots"] == expected
 
     lib.set_schedule.return_value = False
-    assert not await device.set_feed_plan([{"time": "09:00"}])
+    assert not await device.set_feed_plan([{**SLOT, "time": "09:00"}])
     assert device.snapshot()["feed_plan_slots"] == expected  # unchanged

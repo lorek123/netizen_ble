@@ -9,6 +9,7 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -126,6 +127,91 @@ async def test_time_entity_bad_value(
     await setup(hass, config_entry)
     assert hass.states.get(eid(hass, "time", "dnd_start")).state == STATE_UNKNOWN
     assert hass.states.get(eid(hass, "time", "dnd_end")).state == STATE_UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("known", "domain", "service", "key", "data"),
+    [
+        ({"dnd_enabled": True, "dnd_end": "07:00"}, "switch", "turn_on", "do_not_disturb", {}),
+        ({"dnd_enabled": True, "dnd_start": "22:00"}, "switch", "turn_off", "do_not_disturb", {}),
+        (
+            {"dnd_start": "22:00", "dnd_end": "07:00"},
+            "time",
+            "set_value",
+            "dnd_start",
+            {"time": "21:00"},
+        ),
+        (
+            {"dnd_enabled": True, "dnd_end": "07:00"},
+            "time",
+            "set_value",
+            "dnd_end",
+            {"time": "06:00"},
+        ),
+        (
+            {"dnd_enabled": True, "dnd_start": "garbage", "dnd_end": "07:00"},
+            "time",
+            "set_value",
+            "dnd_end",
+            {"time": "06:00"},
+        ),
+    ],
+)
+async def test_do_not_disturb_needs_reported_values(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+    known: dict,
+    domain: str,
+    service: str,
+    key: str,
+    data: dict,
+) -> None:
+    """On/off, start and end share one frame: never fill a missing one with a default."""
+    mock_device.supports.side_effect = lambda key: True
+    mock_device.snapshot.return_value |= known
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, domain, service, eid(hass, domain, key), **data)
+    assert err.value.translation_key == "state_unknown"
+    mock_device.set_do_not_disturb.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("domain", "service", "key", "setter", "data"),
+    [
+        ("button", "press", "feed_now", "trigger_feed", {}),
+        ("button", "press", "sync_time", "sync_time", {}),
+        ("switch", "turn_on", "child_lock", "set_child_lock", {}),
+        ("switch", "turn_off", "do_not_disturb", "set_do_not_disturb", {}),
+        ("time", "set_value", "dnd_start", "set_do_not_disturb", {"time": "21:00"}),
+    ],
+)
+async def test_failed_write_raises(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+    domain: str,
+    service: str,
+    key: str,
+    setter: str,
+    data: dict,
+) -> None:
+    """A write the feeder did not take (e.g. out of range) is an error, not silence."""
+    mock_device.supports.side_effect = lambda key: True
+    mock_device.snapshot.return_value |= {
+        "dnd_enabled": True,
+        "dnd_start": "22:00",
+        "dnd_end": "07:00",
+    }
+    getattr(mock_device, setter).return_value = False
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, domain, service, eid(hass, domain, key), **data)
+    assert err.value.translation_key == "write_failed"
+    getattr(mock_device, setter).assert_awaited_once()
 
 
 # --- Buttons and portions --------------------------------------------------------------
@@ -272,6 +358,27 @@ async def test_tc02_entities(
     mock_device.set_tc02_color_rgb.assert_awaited_with(1, 20, 30)
     await call(hass, "number", "set_value", eid(hass, "number", "tc02_color_b"), value=2)
     mock_device.set_tc02_color_rgb.assert_awaited_with(10, 20, 2)
+
+    mock_device.set_tc02_volume.return_value = False
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, "number", "set_value", volume, value=60)
+    assert err.value.translation_key == "write_failed"
+
+
+async def test_tc02_colour_needs_reported_channels(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+) -> None:
+    """Without the other two channels, changing one would zero them on the toy."""
+    mock_device.device_type = "tc02"
+    mock_device.snapshot.return_value = {"tc02_color_r": 10, "tc02_color_g": 20}
+    await setup(hass, config_entry)
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, "number", "set_value", eid(hass, "number", "tc02_color_r"), value=1)
+    assert err.value.translation_key == "state_unknown"
+    mock_device.set_tc02_color_rgb.assert_not_called()
 
 
 async def test_cp01b_entities(
