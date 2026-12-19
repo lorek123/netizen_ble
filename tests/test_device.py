@@ -191,7 +191,7 @@ def test_pushed_frames(lib: MagicMock) -> None:
             "feeding_status_text": "FEEDING",
             "do_not_disturb": False,
             "tc02_volume": 12,
-            "records": [object()],
+            "feed_records": [{}],
             "data_hex": "eb...",
         }
     )
@@ -283,3 +283,23 @@ async def test_feed_and_clock(lib: MagicMock) -> None:
     lib.feed.assert_awaited_once_with(3)
     await device.sync_time()
     lib.sync_time.assert_awaited_once()
+
+
+def test_pushed_feed_record_updates_last_feed(lib: MagicMock) -> None:
+    """A feed report the feeder pushes, as the real library hands it to listeners."""
+    from petnetizen_feeder.protocol import FeederBLEProtocol
+
+    protocol = FeederBLEProtocol(ADDRESS)
+    seen: list[dict] = []
+    protocol._state_listeners.append(seen.append)
+    # Scheduled feed at 2026-12-19 21:15:05, 3 of 3 portions, no faults.
+    frame = bytes([0xEB, 0x0B, 9, 26, 12, 19, 21, 15, 5, 3, 3, 0, 0x00, 0xAE])
+    protocol._handle_frame(frame, 0.0)
+    (fields,) = seen
+
+    device = make()
+    lib.get_last_feed_result.return_value = protocol.last_feed_result
+    pushed(lib)(fields)
+    last = device.snapshot()["last_feed_result"]
+    assert last["timestamp"] == "2026-12-19 21:15:05"
+    assert last["portions"] == 3
