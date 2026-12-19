@@ -199,6 +199,22 @@ async def test_query_status_ignores_missing_values(lib: MagicMock) -> None:
     assert device.snapshot() == {"last_feed_result": lib.get_last_feed_result()}
 
 
+async def test_unanswered_schedule_query_keeps_last_plan(lib: MagicMock) -> None:
+    """No answer is not an empty plan: keep what the feeder last reported."""
+    device = make()
+    await device.query_status()
+    plan = device.snapshot()["feed_plan_slots"]
+    assert plan
+
+    lib.query_schedule.return_value = None
+    await device.query_status()
+    assert device.snapshot()["feed_plan_slots"] == plan
+
+    lib.query_schedule.return_value = []  # the feeder really has no feedings
+    await device.query_status()
+    assert device.snapshot()["feed_plan_slots"] == []
+
+
 @pytest.mark.parametrize(
     ("method", "lib_method", "key"),
     [

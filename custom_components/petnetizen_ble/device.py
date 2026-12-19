@@ -335,8 +335,11 @@ class NetizenBLEDevice:
 
             try:
                 raw = await self._device.query_schedule()
-                slots = _parse_schedule(raw)
-                if slots is None:
+                if raw is None:
+                    # No answer: keep the plan last read from the feeder. This is
+                    # not an empty plan, and writing it back would erase the real one.
+                    _LOGGER.debug("Schedule query not answered; keeping the last read plan")
+                elif (slots := _parse_schedule(raw)) is None:
                     # Never keep a plan we could not read in full: actions write the
                     # whole plan back, so a guessed slot would end up on the feeder.
                     _LOGGER.warning("Ignoring a feeding schedule that could not be parsed: %r", raw)
