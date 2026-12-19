@@ -244,13 +244,16 @@
         "name": "Ostatnie karmienie"
       },
       "last_feed_portions": {
-        "name": "Porcje ostatniego karmienia"
+        "name": "Porcje ostatniego karmienia",
+        "unit_of_measurement": "porcje"
       },
       "portions_today": {
-        "name": "Porcje dzisiaj"
+        "name": "Porcje dzisiaj",
+        "unit_of_measurement": "porcje"
       },
       "feed_plan": {
-        "name": "Zaplanowane karmienia"
+        "name": "Zaplanowane karmienia",
+        "unit_of_measurement": "karmienia"
       },
       "tc02_auto_countdown_remaining": {
         "name": "Pozostało trybu automatycznego"
@@ -366,20 +369,6 @@
           "description": "Karmnik, którego dotyczy akcja."
         }
       }
-    },
-    "set_feed_plan": {
-      "name": "Ustaw plan karmienia (przestarzałe)",
-      "description": "Przestarzałe: użyj „Ustaw harmonogram karmienia”.",
-      "fields": {
-        "device_id": {
-          "name": "Karmnik",
-          "description": "Karmnik, którego dotyczy akcja."
-        },
-        "schedule": {
-          "name": "Harmonogram",
-          "description": "Tak jak w „Ustaw harmonogram karmienia”."
-        }
-      }
     }
   },
   "selector": {
@@ -399,10 +388,6 @@
     "unsupported_model": {
       "title": "{name} nie jest obsługiwany",
       "description": "{name} to DU-F14B lub DU-CP01B. Te modele używają innego protokołu, którego ta integracja jeszcze nie obsługuje, więc nie zostały skonfigurowane. Usuń urządzenie albo śledź zgłoszenia projektu."
-    },
-    "deprecated_set_feed_plan": {
-      "title": "Akcja „Ustaw plan karmienia” jest przestarzała",
-      "description": "Automatyzacja lub skrypt używa `petnetizen_ble.set_feed_plan`. Zastąp ją `petnetizen_ble.set_feeding_schedule`, która przyjmuje te same pola, a potem zignoruj ten komunikat."
     }
   },
   "exceptions": {
@@ -468,6 +453,9 @@
     },
     "feed_failed_jammed": {
       "message": "Karma zablokowała się w {name}: wydano {dispensed} z {requested} porcji."
+    },
+    "invalid_schedule": {
+      "message": "Nieprawidłowy harmonogram: {reason}"
     }
   }
 }

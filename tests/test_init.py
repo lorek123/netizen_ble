@@ -306,3 +306,66 @@ async def test_toy_gets_no_feeding_entities(
         entity_registry.async_get_entity_id("select", DOMAIN, f"{ADDRESS}_tc02_operation_mode")
     )
     assert state.state == "auto"
+
+
+async def test_failed_platform_keeps_its_entities(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+) -> None:
+    """A platform that fails to set up claims nothing; its entries must not be purged."""
+    config_entry.add_to_hass(hass)
+    renamed = entity_registry.async_get_or_create(
+        "switch", "petnetizen_ble", f"{ADDRESS}_child_lock", config_entry=config_entry
+    )
+    entity_registry.async_update_entity(renamed.entity_id, name="Kitchen feeder lock")
+    with patch(
+        "custom_components.petnetizen_ble.switch.async_setup_entry",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+    kept = entity_registry.async_get(renamed.entity_id)
+    assert kept is not None and kept.name == "Kitchen feeder lock"
+
+
+async def test_failed_setup_after_connect_disconnects(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+) -> None:
+    """Do not hold the feeder's only connection while setup is retried."""
+    from petnetizen_feeder import FeederNotConnectedError
+
+    mock_device.refresh.side_effect = FeederNotConnectedError("rejected")
+    mock_device.verification_rejected = True
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_ERROR
+    mock_device.disconnect.assert_awaited()
+
+
+async def test_successful_setup_clears_an_old_unsupported_notice(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_ble_device: MagicMock,
+    mock_device: MagicMock,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    config_entry.add_to_hass(hass)
+    issue_id = f"unsupported_model_{config_entry.entry_id}"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="unsupported_model",
+        translation_placeholders={"name": "x"},
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert not issue_registry.async_get_issue(DOMAIN, issue_id)

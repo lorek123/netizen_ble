@@ -23,7 +23,7 @@ jobs:
       - name: Create release archive
         run: |
           mkdir -p release
-          cp -r custom_components hacs.json info.md README.md LICENSE release/ 2>/dev/null || true
+          cp -r custom_components hacs.json README.md LICENSE release/ 2>/dev/null || true
           cd release && zip -r "../petnetizen_ble-${{ steps.tag.outputs.VERSION }}.zip" . && cd ..
 
       - name: Create GitHub Release

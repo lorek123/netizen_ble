@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,6 +16,8 @@ from petnetizen_feeder import (
     FeederUnsupportedError,
     FeederWriteError,
     FeedingStatus,
+    FeedOutcome,
+    FeedResult,
     PowerSource,
     ScheduleSlot,
 )
@@ -303,3 +306,36 @@ def test_pushed_feed_record_updates_last_feed(lib: MagicMock) -> None:
     last = device.snapshot()["last_feed_result"]
     assert last["timestamp"] == "2026-12-19 21:15:05"
     assert last["portions"] == 3
+
+
+async def test_disconnect_waits_for_running_actions(lib: MagicMock) -> None:
+    """With Stay connected off, a poll must not cut the link under a running feed."""
+    device = make()
+    assert await device.connect()
+    release = asyncio.Event()
+
+    async def slow_feed(portions: int) -> FeedResult:
+        await release.wait()
+        return FeedResult(FeedOutcome.DISPENSED, portions)
+
+    lib.feed.side_effect = slow_feed
+    feeding = asyncio.create_task(device.feed(1))
+    await asyncio.sleep(0)
+    await device.disconnect_if_idle()
+    lib.disconnect.assert_not_awaited()
+    release.set()
+    assert await feeding
+    await device.disconnect_if_idle()
+    lib.disconnect.assert_awaited_once()
+
+
+async def test_read_feed_plan_reads_the_feeder_now(lib: MagicMock) -> None:
+    device = make()
+    assert await device.connect()
+    slots = [{"weekdays": ["mon"], "time": "08:00", "portions": 1, "enabled": True}]
+    lib.query_schedule = AsyncMock(return_value=slots)
+    assert await device.read_feed_plan() == slots
+    assert device.snapshot()["feed_plan_slots"] == slots
+    lib.query_schedule.return_value = None
+    assert await device.read_feed_plan() is None
+    assert device.snapshot()["feed_plan_slots"] == slots  # an unanswered read keeps the last

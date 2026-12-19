@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
@@ -14,6 +16,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import NetizenBLECoordinator
 from .device import FeederError, FeedOutcome, FeedResult
+
+_SetupEntry = Callable[[HomeAssistant, Any, Any], Awaitable[None]]
 
 
 def is_hhmm(value: Any) -> bool:
@@ -33,6 +37,22 @@ def _platform_domain(cls: type) -> str:
     between releases (2026.12 broke an earlier version of this check).
     """
     return cls.__module__.rsplit(".", 1)[-1]
+
+
+def platform_setup(func: _SetupEntry) -> _SetupEntry:
+    """Mark the platform as set up once its async_setup_entry finished without error.
+
+    The orphan cleanup only touches platforms marked here, so a platform that
+    fails to set up keeps its registry entries (names, areas, disabled flags).
+    """
+    domain = func.__module__.rsplit(".", 1)[-1]
+
+    @functools.wraps(func)
+    async def wrapper(hass: HomeAssistant, entry: Any, async_add_entities: Any) -> None:
+        await func(hass, entry, async_add_entities)
+        entry.runtime_data.platforms_set_up.add(domain)
+
+    return wrapper
 
 
 def device_info(coordinator: NetizenBLECoordinator) -> DeviceInfo:

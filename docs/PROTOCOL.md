@@ -2,9 +2,9 @@
 
 This is a description, in our own words, of the Bluetooth protocol that the
 [`petnetizen-feeder`](https://github.com/lorek123/petnetizen_feeder) library speaks.
-It was worked out by watching the traffic between the vendor app and the devices
-and checked against a real Du-W11B. The library is the reference implementation:
-where this page and the code disagree, the code wins.
+It was worked out from the vendor's Android app and checked against the traffic of a
+real Du-W11B. The library is the reference implementation: where this page and the
+code disagree, the code wins.
 
 ## Devices and GATT layout
 
@@ -34,10 +34,14 @@ notification (device → host):  EB  cmd  len  data[len]  chk  AE
 - `cmd` is one byte; `len` is the number of data bytes.
 - Commands carry `00` in the check-byte position, and the devices accept that.
   The check byte of a notification is not verified.
+- After a setting is written, the device answers with the same command and the value
+  it now holds (measured on the Du-W11B: `EB 0F 01 01` after turning the LED on). An
+  answer with another value means the write did not take.
 - A notification may be split over several BLE packets. The library joins them
   until the frame is complete (fragments more than 1 s apart are dropped).
 - A frame whose length byte does not match its size, or whose header or footer
-  is wrong, is rejected. Every frame captured from the Du-W11B was consistent.
+  is wrong, is rejected, and reading resumes at the next `EB`. Every frame captured
+  from the Du-W11B was consistent.
 
 ## Session
 

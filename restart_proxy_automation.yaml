@@ -1,79 +1,45 @@
-# Home Assistant Automation: Restart ESP32 BLE proxy when feeder is unavailable
+# Home Assistant automation: restart an ESPHome Bluetooth proxy when the feeder
+# stays unavailable.
 #
-# The ESPHome Bluetooth proxy can get stuck after the feeder disconnects,
-# causing all subsequent connection attempts to fail with Error 19.
-# This automation detects the stuck state and power-cycles the proxy.
+# An ESPHome Bluetooth proxy can get stuck after the feeder disconnects, so that
+# every new connection attempt fails. This automation restarts the proxy and
+# then reloads the Pet Netizen BLE entry.
 #
-# SETUP:
-#   1. Replace entity IDs below with your actual entity IDs.
-#      Check Developer Tools > States to find the correct names.
-#   2. Copy this automation into your automations.yaml, or paste the
-#      content into the HA UI (Settings > Automations > Create > Edit as YAML).
-#
-# ENTITY IDS TO VERIFY:
-#   - sensor.YOUR_FEEDER_NAME_feed_plan  (any petnetizen_ble sensor entity)
-#   - button.YOUR_ESP32_PROXY_restart    (ESPHome device restart button)
-#   - The config_entry_id for petnetizen_ble (find in .storage/core.config_entries)
+# Setup: replace the two entity IDs below with yours (Developer tools > States),
+# then paste this into Settings > Automations > Create > Edit in YAML.
+#   - sensor.pet_feeder_feeding_status: any entity of your feeder
+#   - button.ble_proxy_restart: your ESPHome proxy's Restart button
 
-alias: "Restart BLE proxy when pet feeder is unavailable"
+alias: Restart BLE proxy when the pet feeder is unavailable
 description: >-
-  When the pet feeder sensor stays unavailable for 5 minutes, restart the
-  ESP32 Bluetooth proxy to clear its stuck BLE state, then reload the
-  petnetizen_ble integration.
+  When the feeder stays unavailable for 5 minutes, restart the ESPHome
+  Bluetooth proxy and reload the Pet Netizen BLE entry.
 mode: single
 max_exceeded: silent
 
-trigger:
-  - platform: state
-    # Use any petnetizen_ble sensor entity — they all share the same
-    # availability (coordinator.connected).
-    entity_id: sensor.YOUR_FEEDER_NAME_feed_plan
-    to: "unavailable"
+triggers:
+  - trigger: state
+    entity_id: sensor.pet_feeder_feeding_status
+    to: unavailable
     for:
       minutes: 5
 
-condition:
-  # Only run if the proxy device itself is available (i.e. ESPHome API is
-  # connected). If the proxy is offline, restarting it won't help.
+conditions:
+  # Restarting helps only while the proxy itself is online.
   - condition: not
     conditions:
       - condition: state
-        entity_id: button.YOUR_ESP32_PROXY_restart
-        state: "unavailable"
+        entity_id: button.ble_proxy_restart
+        state: unavailable
 
-action:
-  # 1. Restart the ESP32 BLE proxy
-  - service: button.press
+actions:
+  - action: button.press
     target:
-      entity_id: button.YOUR_ESP32_PROXY_restart
-
-  # 2. Wait for the proxy to reboot and reconnect to HA
+      entity_id: button.ble_proxy_restart
+  # Give the proxy time to reboot and reconnect to Home Assistant.
   - delay:
       seconds: 30
-
-  # 3. Reload the petnetizen_ble integration to force a fresh connection.
-  #    Use ONE of the two options below:
-
-  # Option A: Reload config entry by ID (preferred, more targeted).
-  #   Find your config_entry_id in Developer Tools > States or
-  #   .storage/core.config_entries — search for "petnetizen_ble".
-  #
-  # - service: homeassistant.reload_config_entry
-  #   data:
-  #     entry_id: "YOUR_CONFIG_ENTRY_ID"
-
-  # Option B: Reload all config entries for the integration.
-  #   Simpler but restarts everything under petnetizen_ble.
-  - service: homeassistant.reload_config_entry
-    data:
-      entry_id: all
+  # Reloads the config entry the feeder entity belongs to.
+  - action: homeassistant.reload_config_entry
     target:
-      integration: petnetizen_ble
-
-  # 4. Log that the automation fired
-  - service: logbook.log
-    data:
-      name: "BLE Proxy Recovery"
-      message: >-
-        Restarted ESP32 BLE proxy and reloaded petnetizen_ble integration
-        because the pet feeder was unavailable for 5 minutes.
+      entity_id: sensor.pet_feeder_feeding_status

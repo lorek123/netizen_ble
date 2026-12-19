@@ -1816,7 +1816,7 @@ wheels = [
 
 [[package]]
 name = "petnetizen-ble"
-version = "2.0.0"
+version = "3.4.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -1847,7 +1847,7 @@ dev = [
     { name = "bluetooth-data-tools", specifier = "==1.29.24" },
     { name = "dbus-fast", specifier = "==5.0.22" },
     { name = "habluetooth", specifier = "==7.1.2" },
-    { name = "petnetizen-feeder", specifier = ">=0.13.0" },
+    { name = "petnetizen-feeder", specifier = "==0.13.1" },
     { name = "pytest-homeassistant-custom-component", specifier = "==0.13.375" },
     { name = "ruff", specifier = ">=0.8.0" },
     { name = "serialx", specifier = "==1.11.0" },
@@ -1855,14 +1855,14 @@ dev = [
 
 [[package]]
 name = "petnetizen-feeder"
-version = "0.13.0"
+version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bleak" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/15/b5b650e6e07c9f319118751d9ad144f1c893290a41506b5fea9d51fa51a4/petnetizen_feeder-0.13.0.tar.gz", hash = "sha256:e2dc093eb1a6c720ec3c3909e9cd9b2fd0ed5b303302a077ced343b1c32d4bf2", size = 74251, upload-time = "2026-12-19T17:01:59.822Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bd/d7/70d4a0df48bf1cd6beb532842970d70b04ef0f0b867c74c61d8de36ee2c8/petnetizen_feeder-0.13.1.tar.gz", hash = "sha256:74fd173b947d51da26b215abe712bc0eb4f1e799449304aec3ccaa9c239b4c3f", size = 77651, upload-time = "2026-12-19T22:28:25.68Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/c8/ee0fefadacbcfdfc2dcdd26d005dbbaf125691887319fe89583630235af6/petnetizen_feeder-0.13.0-py3-none-any.whl", hash = "sha256:b658425042ee1af28bdd84589d932cd48e0ebdd5f6f870e4d3c66f8eeda11aa1", size = 36585, upload-time = "2026-12-19T17:01:58.839Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/92/3efce7cc572d33d580100695707f104fd4f5aa2ae789774c7030597df33c/petnetizen_feeder-0.13.1-py3-none-any.whl", hash = "sha256:f9668abf5dac986ac4c9886335c7a0311a4a1136aa3988103b22523cf54d5838", size = 37897, upload-time = "2026-12-19T22:28:24.697Z" },
 ]
 
 [[package]]

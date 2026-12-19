@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock
@@ -12,8 +13,14 @@ from custom_components.petnetizen_ble.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import issue_registry as ir
-from petnetizen_feeder import FaultFlags, FeederWriteError, FeedOutcome, FeedRecord, FeedResult
+from petnetizen_feeder import (
+    FaultFlags,
+    FeederNotConnectedError,
+    FeederWriteError,
+    FeedOutcome,
+    FeedRecord,
+    FeedResult,
+)
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import ADDRESS
@@ -93,7 +100,7 @@ async def test_set_feeding_limit(
         {"weekdays": EVERY_DAY, "time": f"{h:02d}:00", "portions": 1, "enabled": True}
         for h in range(10)
     ]
-    loaded_entry.runtime_data.async_set_updated_data({"feed_plan_slots": full})
+    mock_device.snapshot.return_value["feed_plan_slots"] = full
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "set_feeding", device_id=device_id, time="23:00")
     assert err.value.translation_key == "too_many_feedings"
@@ -140,7 +147,7 @@ async def test_remove_feeding_not_found(
     mock_device.set_feed_plan.assert_not_awaited()
 
 
-# --- set_feeding_schedule / set_feed_plan -----------------------------------------
+# --- set_feeding_schedule -------------------------------------------------------
 
 
 async def test_set_feeding_schedule(
@@ -182,24 +189,6 @@ async def test_set_feeding_schedule_rejects_duplicates_and_too_many(
         )
     assert err.value.translation_key == "too_many_feedings"
     mock_device.set_feed_plan.assert_not_awaited()
-
-
-async def test_set_feed_plan_is_deprecated_alias(
-    hass: HomeAssistant,
-    device_id: str,
-    mock_device: MagicMock,
-    issue_registry: ir.IssueRegistry,
-) -> None:
-    await call(
-        hass,
-        "set_feed_plan",
-        device_id=device_id,
-        schedule=[{"weekdays": ["mon", "fri"], "time": "07:30", "portions": 2}],
-    )
-    assert written(mock_device) == [
-        {"weekdays": ["mon", "fri"], "time": "07:30", "portions": 2, "enabled": True}
-    ]
-    assert issue_registry.async_get_issue(DOMAIN, "deprecated_set_feed_plan")
 
 
 # --- shared failure paths -------------------------------------------------------
@@ -275,20 +264,41 @@ async def test_actions_refuse_toys(
 async def test_schedule_read_before_editing(
     hass: HomeAssistant, device_id: str, loaded_entry: MockConfigEntry, mock_device: MagicMock
 ) -> None:
-    """If the plan was never read, it is refreshed first; edits never start from nothing."""
+    """Edits start from the feeder's plan read now, never from the last poll or nothing."""
     coordinator = loaded_entry.runtime_data
-    coordinator.async_set_updated_data({})
-    mock_device.snapshot.return_value = {"feed_plan_slots": [dict(CURRENT[0])]}
+    # The last poll saw only 08:00; a feeding added in the app since then must survive.
+    coordinator.async_set_updated_data({"feed_plan_slots": [dict(CURRENT[0])]})
     await call(hass, "set_feeding", device_id=device_id, time="20:00")
-    assert [s["time"] for s in written(mock_device)] == ["08:00", "20:00"]
+    assert [s["time"] for s in written(mock_device)] == ["08:00", "18:30", "20:00"]
 
-    coordinator.async_set_updated_data({})
-    mock_device.snapshot.return_value = {}
+    mock_device.snapshot.return_value = {}  # the feeder does not answer
     mock_device.set_feed_plan.reset_mock()
     with pytest.raises(HomeAssistantError) as err:
         await call(hass, "remove_feeding", device_id=device_id, time="08:00")
     assert err.value.translation_key == "schedule_unknown"
     mock_device.set_feed_plan.assert_not_awaited()
+
+    mock_device.read_feed_plan.side_effect = FeederNotConnectedError("gone")
+    with pytest.raises(HomeAssistantError) as err:
+        await call(hass, "set_feeding", device_id=device_id, time="21:00")
+    assert err.value.translation_key == "schedule_unknown"
+
+
+async def test_parallel_edits_do_not_drop_each_other(
+    hass: HomeAssistant, device_id: str, mock_device: MagicMock
+) -> None:
+    async def write(slots: list[dict]) -> bool:
+        await asyncio.sleep(0.01)  # the read of the other call must wait for this
+        mock_device.snapshot.return_value["feed_plan_slots"] = slots
+        return True
+
+    mock_device.set_feed_plan.side_effect = write
+    await asyncio.gather(
+        call(hass, "set_feeding", device_id=device_id, time="20:00"),
+        call(hass, "set_feeding", device_id=device_id, time="21:00"),
+    )
+    times = [s["time"] for s in mock_device.snapshot.return_value["feed_plan_slots"]]
+    assert times == ["08:00", "18:30", "20:00", "21:00"]
 
 
 async def test_unknown_device(hass: HomeAssistant, loaded_entry: MockConfigEntry) -> None:

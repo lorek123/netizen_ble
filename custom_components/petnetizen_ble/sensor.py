@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NetizenBLEConfigEntry
 from .device import WEEKDAY_ORDER, NetizenBLEDevice
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, platform_setup
 
 PARALLEL_UPDATES = 0
 
@@ -108,6 +108,7 @@ class NetizenSensorDescription(SensorEntityDescription):
     value: Callable[[dict[str, Any], NetizenBLEDevice], Any]
     attrs: Callable[[dict[str, Any]], dict[str, Any]] | None = None
     feeding_only: bool = False
+    resets_daily: bool = False  # a daily total: last_reset is local midnight
 
 
 SENSORS: list[NetizenSensorDescription] = [
@@ -146,22 +147,22 @@ SENSORS: list[NetizenSensorDescription] = [
     NetizenSensorDescription(
         key="last_feed_portions",
         translation_key="last_feed_portions",
-        native_unit_of_measurement="portions",
         feeding_only=True,
         value=lambda data, _: (_last_feed(data) or {}).get("portions"),
     ),
     NetizenSensorDescription(
         key="portions_today",
         translation_key="portions_today",
-        native_unit_of_measurement="portions",
-        state_class=SensorStateClass.TOTAL_INCREASING,
+        # TOTAL with a daily last_reset: a restart that loses the day's records
+        # must not read as a reset (TOTAL_INCREASING would count them twice).
+        state_class=SensorStateClass.TOTAL,
+        resets_daily=True,
         feeding_only=True,
         value=_portions_today,
     ),
     NetizenSensorDescription(
         key="feed_plan",
         translation_key="feed_plan",
-        native_unit_of_measurement="feedings",
         entity_category=EntityCategory.DIAGNOSTIC,
         feeding_only=True,
         value=_plan_size,
@@ -180,6 +181,7 @@ TC02_SENSORS: list[NetizenSensorDescription] = [
 ]
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,
@@ -206,6 +208,12 @@ class NetizenBLESensor(NetizenBLEEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value(self.coordinator.data or {}, self._device)
+
+    @property
+    def last_reset(self) -> datetime | None:
+        if self.entity_description.resets_daily:
+            return dt_util.start_of_local_day()
+        return None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

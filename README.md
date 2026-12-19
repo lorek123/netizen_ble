@@ -33,7 +33,7 @@ lock, LED, do not disturb, …), matched by the Bluetooth name.
 Copy `custom_components/petnetizen_ble/` into your Home Assistant `custom_components/` folder
 and restart.
 
-Requires Home Assistant 2026.3 or newer with a Bluetooth adapter or an ESPHome Bluetooth proxy
+Requires Home Assistant 2026.10 or newer with a Bluetooth adapter or an ESPHome Bluetooth proxy
 in range of the feeder.
 
 ## Setup
@@ -71,7 +71,7 @@ and show up under **Settings → Devices & services**: click **Add**. You can al
 | `sensor` | Power source | Mains / Battery / Mains with backup batteries (diagnostic) |
 | `binary_sensor` | Fault | Any problem below. As in the app, low battery counts only on battery power |
 | `binary_sensor` | Out of food / Food stuck / Food outlet blocked | Fault bits (outlet blocked on Du-F03B only) |
-| `binary_sensor` | Low battery | Only meaningful on battery power |
+| `binary_sensor` | Low battery | Only meaningful on battery power (diagnostic) |
 | `switch` | Child lock, Prompt sound, LED indicator, Atmosphere light, Auto lock, Do not disturb | Models with the feature (configuration) |
 | `time` | Do not disturb start / end | Models with do not disturb |
 | `button` | Set clock | The clock is also set automatically when the feeder asks, daily, and after DST changes |
@@ -108,7 +108,6 @@ schedule, change one feeding and write it back.
 | `petnetizen_ble.remove_feeding` | Removes the feeding at a given time |
 | `petnetizen_ble.set_feeding_schedule` | Replaces the whole schedule |
 | `petnetizen_ble.get_feeding_schedule` | Responds with the schedule |
-| `petnetizen_ble.set_feed_plan` | Deprecated alias of `set_feeding_schedule` (shows a repair notice) |
 
 ```yaml
 # Feed 2 portions at 07:30 on weekdays
@@ -139,14 +138,18 @@ data:
 
 ## Automation examples
 
-Notify when a feed fails (for example, an empty hopper):
+Notify when a feed fails (for example, an empty hopper). The trigger has no `to:` and no
+`attribute:`: the event entity's state is the time it fired, so this runs on every failure,
+also on a second one in a row.
 
 ```yaml
 triggers:
   - trigger: state
     entity_id: event.du_w11b_a3d3_feeding
-    attribute: event_type
-    to: feeding_failed
+    not_from: [unavailable, unknown]  # not when it comes back after an outage
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type == 'feeding_failed' }}"
 actions:
   - action: notify.mobile_app_phone
     data:
@@ -204,6 +207,13 @@ the feeder answers again. Both are logged once.
 - The **Feeding** event only covers feeds the feeder reported while Home Assistant could reach
   it; its history holds the last ~10 manual and ~20 scheduled feeds, which are caught up on the
   next connection.
+- **Do not disturb** is written as one setting (on/off, start, end). Until the feeder has
+  reported all three, the switch and both times refuse changes ("state unknown") rather than
+  guess the missing values. Only the Du-W11B has been tested, and it has no do not disturb.
+- The **Feeding schedule** calendar names its events in English ("Feeding: 2 portions").
+- Schedule actions read the schedule from the feeder right before changing it, so a feeding
+  added in the Pet Netizen app since the last poll is kept. If the feeder does not answer, the
+  action fails and nothing is written.
 
 ## Troubleshooting
 
@@ -222,7 +232,7 @@ the feeder answers again. Both are logged once.
 
 - **Debug logs**: **Settings → Devices & services → Pet Netizen BLE → ⋮ → Enable debug
   logging** covers both the integration and the `petnetizen_feeder` library. Attach the log and
-  the **Download diagnostics** file (the verification code is redacted) to an issue.
+  the **Download diagnostics** file (the address and verification code are redacted) to an issue.
 
 ## Removal
 
@@ -231,6 +241,14 @@ the feeder answers again. Both are logged once.
    `custom_components/petnetizen_ble`) and restart Home Assistant.
 
 The feeder keeps its schedule and settings; it keeps feeding on schedule without Home Assistant.
+
+## Upgrading to 3.4
+
+- The deprecated `petnetizen_ble.set_feed_plan` action is gone: use
+  `petnetizen_ble.set_feeding_schedule`, which takes the same fields.
+- Home Assistant 2026.10 or newer is required.
+- **Portions today** is now a daily total (state class `total`, reset at midnight); its long-term
+  statistics start over. **Low battery** moved to the diagnostic entities.
 
 ## Upgrading from 2.x to 3.x
 

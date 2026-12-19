@@ -6,18 +6,19 @@ from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_VERIFICATION_CODE
 from .coordinator import NetizenBLEConfigEntry
 
-TO_REDACT = {CONF_VERIFICATION_CODE}
+TO_REDACT = {CONF_ADDRESS, CONF_VERIFICATION_CODE}
 
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: NetizenBLEConfigEntry
 ) -> dict[str, Any]:
-    """What the integration knows about the feeder (the verification code is redacted)."""
+    """What the integration knows about the feeder (address and code redacted)."""
     coordinator = entry.runtime_data
     device = coordinator.device
     features = device.features

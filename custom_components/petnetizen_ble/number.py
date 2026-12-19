@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from petnetizen_feeder import MAX_PORTIONS
 
 from .coordinator import NetizenBLEConfigEntry, NetizenBLECoordinator
-from .entity import NetizenBLEEntity
+from .entity import NetizenBLEEntity, platform_setup
 
 PARALLEL_UPDATES = 1
 
@@ -27,7 +27,7 @@ PORTIONS_DESC = NumberEntityDescription(
     mode=NumberMode.BOX,
 )
 
-# Ranges as in the Pet Netizen app (TC02 volumeConfig "0,30").
+# Ranges as in the Pet Netizen app (Du-TC02 volume 0-30).
 TC02_NUMBERS: list[NumberEntityDescription] = [
     NumberEntityDescription(
         key="tc02_volume",
@@ -64,6 +64,7 @@ TC02_NUMBERS: list[NumberEntityDescription] = [
 _COLOR_KEYS = ("tc02_color_r", "tc02_color_g", "tc02_color_b")
 
 
+@platform_setup
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NetizenBLEConfigEntry,

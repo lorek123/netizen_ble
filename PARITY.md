@@ -1,8 +1,8 @@
 # Pet Netizen BLE vs the Pet Netizen app
 
-What the app (2.3.6, `assets/json/ble-device-type.json` and its codecs) can do over Bluetooth,
-and what this integration (3.3) and the `petnetizen-feeder` library (0.13) cover. Only the
-Du-W11B has been tested on hardware; the other models are implemented from the app.
+What the Pet Netizen app (2.3.6) can do over Bluetooth, and what this integration (3.4) and
+the `petnetizen-feeder` library (0.13) cover. Only the Du-W11B has been tested on hardware; the
+other models follow what the app does for them.
 
 ## Summary
 

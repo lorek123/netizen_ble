@@ -244,13 +244,16 @@
         "name": "Last feeding"
       },
       "last_feed_portions": {
-        "name": "Last feeding portions"
+        "name": "Last feeding portions",
+        "unit_of_measurement": "portions"
       },
       "portions_today": {
-        "name": "Portions today"
+        "name": "Portions today",
+        "unit_of_measurement": "portions"
       },
       "feed_plan": {
-        "name": "Scheduled feedings"
+        "name": "Scheduled feedings",
+        "unit_of_measurement": "feedings"
       },
       "tc02_auto_countdown_remaining": {
         "name": "Auto mode remaining"
@@ -366,20 +369,6 @@
           "description": "The feeder to use."
         }
       }
-    },
-    "set_feed_plan": {
-      "name": "Set feed plan (deprecated)",
-      "description": "Deprecated: use Set feeding schedule.",
-      "fields": {
-        "device_id": {
-          "name": "Feeder",
-          "description": "The feeder to use."
-        },
-        "schedule": {
-          "name": "Schedule",
-          "description": "Same as Set feeding schedule."
-        }
-      }
     }
   },
   "selector": {
@@ -399,10 +388,6 @@
     "unsupported_model": {
       "title": "{name} is not supported",
       "description": "{name} is a DU-F14B or DU-CP01B. These models use another protocol, which this integration does not implement yet, so it was not set up. Remove the device, or follow the project's issue tracker for support."
-    },
-    "deprecated_set_feed_plan": {
-      "title": "The Set feed plan action is deprecated",
-      "description": "An automation or script uses `petnetizen_ble.set_feed_plan`. Replace it with `petnetizen_ble.set_feeding_schedule`, which takes the same fields, then ignore this message."
     }
   },
   "exceptions": {
@@ -468,6 +453,9 @@
     },
     "feed_failed_jammed": {
       "message": "Food is stuck in {name}: {dispensed} of {requested} portions dispensed."
+    },
+    "invalid_schedule": {
+      "message": "Invalid schedule: {reason}"
     }
   }
 }

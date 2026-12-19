@@ -18,7 +18,6 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import issue_registry as ir
 from petnetizen_feeder import MAX_PORTIONS, MAX_SCHEDULE_SLOTS
 
 from .const import DOMAIN
@@ -34,7 +33,6 @@ SERVICE_SET_FEEDING = "set_feeding"
 SERVICE_REMOVE_FEEDING = "remove_feeding"
 SERVICE_SET_FEEDING_SCHEDULE = "set_feeding_schedule"
 SERVICE_GET_FEEDING_SCHEDULE = "get_feeding_schedule"
-SERVICE_SET_FEED_PLAN = "set_feed_plan"  # deprecated alias of set_feeding_schedule
 
 ATTR_TIME = "time"
 ATTR_WEEKDAYS = "weekdays"
@@ -117,11 +115,15 @@ def _entry_for_device(hass: HomeAssistant, device_id: str) -> NetizenBLEConfigEn
 
 
 async def _current_schedule(entry: NetizenBLEConfigEntry) -> list[dict[str, Any]]:
-    """The feeder's current plan; refreshed first if it has not been read yet."""
-    coordinator = entry.runtime_data
-    if "feed_plan_slots" not in (coordinator.data or {}):
-        await coordinator.async_refresh()
-    slots = (coordinator.data or {}).get("feed_plan_slots")
+    """The feeder's plan, read now: it may have changed in the app since the last poll."""
+    try:
+        slots = await entry.runtime_data.device.read_feed_plan()
+    except FeederError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="schedule_unknown",
+            translation_placeholders={"name": entry.title},
+        ) from err
     if slots is None:
         raise HomeAssistantError(
             translation_domain=DOMAIN,
@@ -153,7 +155,11 @@ async def _write_schedule(entry: NetizenBLEConfigEntry, slots: list[dict[str, An
     try:
         accepted = await device.set_feed_plan(sorted(slots, key=lambda s: s[ATTR_TIME]))
     except ValueError as err:
-        raise ServiceValidationError(str(err)) from err
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_schedule",
+            translation_placeholders={"reason": str(err)},
+        ) from err
     except FeederError as err:
         raise HomeAssistantError(
             translation_domain=DOMAIN,
@@ -182,41 +188,34 @@ async def _async_set_feeding(call: ServiceCall) -> None:
     """Add a feeding, or update the one at the same time (keeping omitted fields)."""
     entry = _entry_for_device(call.hass, call.data[CONF_DEVICE_ID])
     when = _hhmm(call.data[ATTR_TIME])
-    slots = await _current_schedule(entry)
-    existing = next((s for s in slots if s[ATTR_TIME] == when), None)
-    new = _slot(call.data, existing)
-    await _write_schedule(entry, [*(s for s in slots if s[ATTR_TIME] != when), new])
+    async with entry.runtime_data.device.schedule_lock:
+        slots = await _current_schedule(entry)
+        existing = next((s for s in slots if s[ATTR_TIME] == when), None)
+        new = _slot(call.data, existing)
+        await _write_schedule(entry, [*(s for s in slots if s[ATTR_TIME] != when), new])
 
 
 async def _async_remove_feeding(call: ServiceCall) -> None:
     """Remove the feeding at the given time."""
     entry = _entry_for_device(call.hass, call.data[CONF_DEVICE_ID])
     when = _hhmm(call.data[ATTR_TIME])
-    slots = await _current_schedule(entry)
-    remaining = [s for s in slots if s[ATTR_TIME] != when]
-    if len(remaining) == len(slots):
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="feeding_not_found",
-            translation_placeholders={"time": when, "name": entry.title},
-        )
-    await _write_schedule(entry, remaining)
+    async with entry.runtime_data.device.schedule_lock:
+        slots = await _current_schedule(entry)
+        remaining = [s for s in slots if s[ATTR_TIME] != when]
+        if len(remaining) == len(slots):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="feeding_not_found",
+                translation_placeholders={"time": when, "name": entry.title},
+            )
+        await _write_schedule(entry, remaining)
 
 
 async def _async_set_feeding_schedule(call: ServiceCall) -> None:
     """Replace the whole schedule."""
-    if call.service == SERVICE_SET_FEED_PLAN:
-        ir.async_create_issue(
-            call.hass,
-            DOMAIN,
-            "deprecated_set_feed_plan",
-            breaks_in_ha_version=None,
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key="deprecated_set_feed_plan",
-        )
     entry = _entry_for_device(call.hass, call.data[CONF_DEVICE_ID])
-    await _write_schedule(entry, [_slot(slot) for slot in call.data[ATTR_SCHEDULE]])
+    async with entry.runtime_data.device.schedule_lock:
+        await _write_schedule(entry, [_slot(slot) for slot in call.data[ATTR_SCHEDULE]])
 
 
 async def _async_get_feeding_schedule(call: ServiceCall) -> ServiceResponse:
@@ -240,10 +239,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_REMOVE_FEEDING, _async_remove_feeding, schema=REMOVE_FEEDING_SCHEMA
     )
-    for service in (SERVICE_SET_FEEDING_SCHEDULE, SERVICE_SET_FEED_PLAN):
-        hass.services.async_register(
-            DOMAIN, service, _async_set_feeding_schedule, schema=SET_FEEDING_SCHEDULE_SCHEMA
-        )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_FEEDING_SCHEDULE,
+        _async_set_feeding_schedule,
+        schema=SET_FEEDING_SCHEDULE_SCHEMA,
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_GET_FEEDING_SCHEDULE,

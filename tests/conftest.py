@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
@@ -117,6 +118,14 @@ def mock_device() -> Generator[MagicMock]:
         key, default
     )
     device.refresh = AsyncMock(side_effect=lambda: device.snapshot.return_value)
+
+    async def read_feed_plan() -> list | None:
+        slots = device.snapshot.return_value.get("feed_plan_slots")
+        return None if slots is None else [dict(s) for s in slots]
+
+    device.read_feed_plan = AsyncMock(side_effect=read_feed_plan)
+    device.schedule_lock = asyncio.Lock()
+    device.disconnect_if_idle = AsyncMock()
     device.subscribe.return_value = lambda: None
     device.subscribe_feed_records.return_value = lambda: None
     device.subscribe_connection.return_value = lambda: None
