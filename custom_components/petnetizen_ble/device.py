@@ -286,7 +286,8 @@ class NetizenBLEDevice:
                     changed[key] = fields[key]
         if "feed_plan_slots" in fields:
             changed["feed_plan_slots"] = fields["feed_plan_slots"]
-        if "records" in fields and (last := self._device.get_last_feed_result()):
+        # The library hands listeners "feed_records"; it keeps "records" for itself.
+        if "feed_records" in fields and (last := self._device.get_last_feed_result()):
             changed["last_feed_result"] = last
         self._apply(changed)
 
